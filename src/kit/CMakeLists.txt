@@ -24,14 +24,14 @@ get_property(ADDITIONAL_LINK_DIRECTORIES GLOBAL PROPERTY NVIDIA_ADDITIONAL_LINK_
 # cmake-format: off
 setup_lib(
     TARGET_NAME
-        cesium.omniverse.plugin
+        CesiumOmniverseKit
     TYPE
-        # Carbonite Plugins needs to be shared libraries
-        SHARED
+        # CesiumOmniverseKit needs to be built as a STATIC library always so that it can be tested.
+        # Otherwise if it was built as a shared library we would have to add dllexport attributes to almost everything.
+        STATIC
     SOURCES
         ${SOURCES}
     INCLUDE_DIRS
-        "${PROJECT_SOURCE_DIR}/include"
         # Stub headers for rtx_plugins (not publicly available)
         "${CMAKE_CURRENT_LIST_DIR}/include/stubs"
         "${CMAKE_CURRENT_LIST_DIR}/include"
@@ -45,8 +45,7 @@ setup_lib(
         boost_preprocessor
         gsl
     ADDITIONAL_LIBRARIES
-        # Unfortunately we need this in both cesium.omniverse.plugin and CesiumOmniverseCore because we're bypassing
-        # CMake's built-in dependency system
+        # Unfortunately we need this because we're bypassing CMake's built-in dependency system
         "${ADDITIONAL_LIBRARIES}"
     CXX_FLAGS
         ${CESIUM_OMNI_CXX_FLAGS}

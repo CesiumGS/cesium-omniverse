@@ -16,13 +16,11 @@ setup_lib(
     INCLUDE_DIRS
         "${PROJECT_SOURCE_DIR}/tests/include"
     LIBRARIES
-        CesiumOmniverseCore
-        cesium.omniverse.plugin
+        CesiumOmniverseKit
         doctest::doctest
         yaml-cpp::yaml-cpp
     ADDITIONAL_LIBRARIES
-        # Unfortunately we need this in both cesium.omniverse.plugin and CesiumOmniverseCore because we're bypassing
-        # CMake's built-in dependency system
+        # Unfortunately we need this because we're bypassing CMake's built-in dependency system
         "${ADDITIONAL_LIBRARIES}"
     CXX_FLAGS
         ${CESIUM_OMNI_CXX_FLAGS}

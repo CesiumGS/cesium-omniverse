@@ -82,6 +82,7 @@ set(LINT_SOURCE_DIRECTORIES
     "${PROJECT_SOURCE_DIR}/src/bindings"
     "${PROJECT_SOURCE_DIR}/src/core"
     "${PROJECT_SOURCE_DIR}/src/kit"
+    "${PROJECT_SOURCE_DIR}/src/carbonite"
     "${PROJECT_SOURCE_DIR}/tests")
 
 # Source directories for coverage
