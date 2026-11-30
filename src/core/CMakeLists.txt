@@ -1,45 +1,6 @@
-# On Linux you may see a warning like:
-#
-# Warning: Unused direct dependencies:
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libarch.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libjs.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libkind.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libndr.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libpcp.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libplug.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libsdr.so
-#         cesium-omniverse/extern/nvidia/_build/target-deps/usd/release/lib/libtrace.so
-#
-# This is because some USD libraries are referenced by other USD libraries but are not direct depenencies of
-# Cesium Omniverse. The reason we include them in the list below is because on Windows this allows them to be
-# copied to the bin folder when TARGET_RUNTIME_DLLS is used.
-
 include(Macros)
 
 glob_files(SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
-
-get_property(ADDITIONAL_LIBRARIES GLOBAL PROPERTY NVIDIA_ADDITIONAL_LIBRARIES_PROPERTY)
-get_property(ADDITIONAL_LINK_DIRECTORIES GLOBAL PROPERTY NVIDIA_ADDITIONAL_LINK_DIRECTORIES_PROPERTY)
-
-if(MSVC)
-    set(SSL_LIBRARY_NAME "libssl")
-    set(CRYPTO_LIBRARY_NAME "libcrypto")
-    set(WEBP_LIBRARY_NAME "libwebp")
-    set(WEBPDECODER_LIBRARY_NAME "libwebpdecoder")
-    set(WEBPDEMUX_LIBRARY_NAME "libwebpdemux")
-    set(WEBPMUX_LIBRARY_NAME "libwebpmux")
-    set(SHARPYUV_LIBRARY_NAME "libsharpyuv")
-    set(ZNG_LIBRARY_NAME "zlibstatic-ng")
-else()
-    set(SSL_LIBRARY_NAME "ssl")
-    set(CRYPTO_LIBRARY_NAME "crypto")
-    set(WEBP_LIBRARY_NAME "webp")
-    set(WEBPDECODER_LIBRARY_NAME "webpdecoder")
-    set(WEBPDEMUX_LIBRARY_NAME "webpdemux")
-    set(WEBPMUX_LIBRARY_NAME "webpmux")
-    set(SHARPYUV_LIBRARY_NAME "sharpyuv")
-    set(ZNG_LIBRARY_NAME "z-ng")
-endif()
 
 # cmake-format: off
 setup_lib(
@@ -52,14 +13,12 @@ setup_lib(
     SOURCES
         ${SOURCES}
     INCLUDE_DIRS
-        # Stub headers for rtx_plugins (not publicly available)
-        "${CMAKE_CURRENT_LIST_DIR}/include/stubs"
         "${CMAKE_CURRENT_LIST_DIR}/include"
     LIBRARIES
         CesiumUsdSchemas
+        Cesium3DTiles
         Cesium3DTilesSelection
-        Cesium3DTilesReader
-        Cesium3DTilesContent
+        CesiumTilesetJsonReader
         CesiumRasterOverlays
         CesiumGltfReader
         CesiumGltfContent
@@ -75,7 +34,6 @@ setup_lib(
         CesiumCurl
         CesiumAsync
         CesiumUtility
-        fabric
         usd_ar
         usd_arch
         usd_boost
@@ -100,13 +58,6 @@ setup_lib(
         usd_vt
         usd_work
         tbb
-        carb
-        omni_kit
-        omni_ui
-        pybind11
-        boost_preprocessor
-        gsl
-        python312
     ADDITIONAL_LIBRARIES
         "${ADDITIONAL_LIBRARIES}"
     ADDITIONAL_LINK_DIRECTORIES

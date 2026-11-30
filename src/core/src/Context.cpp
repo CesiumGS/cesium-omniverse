@@ -4,34 +4,31 @@
 #include "cesium/omniverse/CertificateAuthorityPaths.h"
 #include "cesium/omniverse/CesiumIonServerManager.h"
 #include "cesium/omniverse/CesiumIonSessionManager.h"
-#include "cesium/omniverse/FabricResourceManager.h"
-#include "cesium/omniverse/FabricStatistics.h"
-#include "cesium/omniverse/FabricUtil.h"
+#include "cesium/omniverse/DebugSettings.h"
 #include "cesium/omniverse/FilesystemUtil.h"
-#include "cesium/omniverse/Logger.h"
+#include "cesium/omniverse/ILogger.h"
+#include "cesium/omniverse/ISettings.h"
+#include "cesium/omniverse/ISubsystem.h"
 #include "cesium/omniverse/OmniData.h"
 #include "cesium/omniverse/OmniIonRasterOverlay.h"
 #include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/RenderStatistics.h"
-#include "cesium/omniverse/SettingsWrapper.h"
+#include "cesium/omniverse/SubsystemStatistics.h"
 #include "cesium/omniverse/TaskProcessor.h"
 #include "cesium/omniverse/TilesetStatistics.h"
 #include "cesium/omniverse/UsdNotificationHandler.h"
 #include "cesium/omniverse/UsdUtil.h"
-
-#include <CesiumCurl/CurlAssetAccessor.h>
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma push_macro("OPAQUE")
 #undef OPAQUE
 #endif
 
-#include <Cesium3DTilesContent/registerAllTileContentTypes.h>
 #include <CesiumAsync/CachingAssetAccessor.h>
 #include <CesiumAsync/SqliteCache.h>
+#include <CesiumCurl/CurlAssetAccessor.h>
+#include <CesiumGltfConverters/registerAllConverterTypes.h>
 #include <CesiumUtility/CreditSystem.h>
-#include <omni/fabric/SimStageWithHistory.h>
-#include <omni/kit/IApp.h>
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
@@ -51,81 +48,79 @@ namespace cesium::omniverse {
 
 namespace {
 
-std::string getCacheDatabaseName() {
-    auto cacheDirPath = FilesystemUtil::getCesiumCacheDirectory();
-    if (!cacheDirPath.empty()) {
-        auto cacheFilePath = cacheDirPath / "cesium-request-cache.sqlite";
+std::string getCacheDatabaseName(const std::filesystem::path& cesiumCacheDirectory) {
+    if (!cesiumCacheDirectory.empty()) {
+        auto cacheFilePath = cesiumCacheDirectory / "cesium-request-cache.sqlite";
         return cacheFilePath.generic_string();
     }
     return {};
 }
 
-std::shared_ptr<CesiumAsync::ICacheDatabase> makeCacheDatabase(const std::shared_ptr<Logger>& logger) {
-    uint64_t maxCacheItems = Settings::getMaxCacheItems();
+std::shared_ptr<CesiumAsync::ICacheDatabase> makeCacheDatabase(
+    const std::filesystem::path& cesiumCacheDirectory,
+    const std::shared_ptr<ILogger>& logger,
+    const ISettings& settings) {
+    uint64_t maxCacheItems = settings.getMaxCacheItems();
     if (maxCacheItems == 0) {
         logger->oneTimeWarning("maxCacheItems set to 0, so disabling accessor cache");
         return {};
-    } else if (auto dbName = getCacheDatabaseName(); !dbName.empty()) {
+    } else if (auto dbName = getCacheDatabaseName(cesiumCacheDirectory); !dbName.empty()) {
         logger->oneTimeWarning("Cesium cache file: {}", dbName);
         return std::make_shared<CesiumAsync::SqliteCache>(logger, dbName, maxCacheItems);
     }
     logger->oneTimeWarning("could not get name for cache database");
     return {};
 }
-} // namespace
 
-namespace {
 uint64_t getSecondsSinceEpoch() {
     const auto timePoint = std::chrono::system_clock::now();
-    return std::chrono::duration_cast<std::chrono::seconds>(timePoint.time_since_epoch()).count();
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(timePoint.time_since_epoch()).count());
 }
 
 CesiumCurl::CurlAssetAccessorOptions createCurlAssetAccessorOptions() {
     CesiumCurl::CurlAssetAccessorOptions options;
-
-    const auto app = carb::getCachedInterface<omni::kit::IApp>();
-    const auto& buildInfo = app->getBuildInfo();
-    const auto platformInfo = app->getPlatformInfo();
 
     options.certificateFile = getCAFile();
     options.certificatePath = getCAPath();
     options.requestHeaders.emplace_back("X-Cesium-Client", "Cesium for Omniverse");
     options.requestHeaders.emplace_back(
         "X-Cesium-Client-Version", fmt::format("v{} {}", CESIUM_OMNI_VERSION, CESIUM_OMNI_GIT_HASH_ABBREVIATED));
-    options.requestHeaders.emplace_back(
-        "X-Cesium-Client-Engine", fmt::format("Kit SDK {}", buildInfo.kitVersion.c_str()));
-    options.requestHeaders.emplace_back("X-Cesium-Client-OS", platformInfo.platform);
+
+#ifdef OMNI_OMNI_MSVC
+    std::string_view platformName = "windows";
+#else
+    std::string_view platformName = "linux";
+#endif
+
+    options.requestHeaders.emplace_back("X-Cesium-Client-OS", platformName);
 
     return options;
 }
 
 } // namespace
 
-Context::Context(const std::filesystem::path& cesiumExtensionLocation)
-    : _cesiumExtensionLocation(cesiumExtensionLocation.lexically_normal())
-    , _certificatePath(_cesiumExtensionLocation / "certs" / "cacert.pem")
-    , _cesiumMdlPathToken(omni::fabric::Token::createImmortal(
-          (_cesiumExtensionLocation / "mdl" / "cesium.mdl").generic_string().c_str()))
+Context::Context(std::unique_ptr<ISubsystem>&& pSubsystem, const std::filesystem::path& cesiumCacheDirectory)
+    : _pSubsystem(std::move(pSubsystem))
     , _pTaskProcessor(std::make_shared<TaskProcessor>())
     , _pAsyncSystem(std::make_unique<CesiumAsync::AsyncSystem>(_pTaskProcessor))
-    , _pLogger(std::make_shared<Logger>())
-    , _pCacheDatabase(makeCacheDatabase(_pLogger))
+    , _pCacheDatabase(
+          makeCacheDatabase(cesiumCacheDirectory.lexically_normal(), getLogger(), _pSubsystem->getSettings()))
     , _pCreditSystem(std::make_shared<CesiumUtility::CreditSystem>())
     , _pAssetRegistry(std::make_unique<AssetRegistry>(this))
-    , _pFabricResourceManager(std::make_unique<FabricResourceManager>(this))
     , _pCesiumIonSessionManager(std::make_unique<CesiumIonSessionManager>(this))
     , _pCesiumIonServerManager(std::make_unique<CesiumIonServerManager>(this))
     , _pUsdNotificationHandler(std::make_unique<UsdNotificationHandler>(this))
     , _contextId(static_cast<int64_t>(getSecondsSinceEpoch())) {
     if (_pCacheDatabase) {
         _pAssetAccessor = std::make_shared<CesiumAsync::CachingAssetAccessor>(
-            _pLogger,
+            getLogger(),
             std::make_shared<CesiumCurl::CurlAssetAccessor>(createCurlAssetAccessorOptions()),
             _pCacheDatabase);
     } else {
         _pAssetAccessor = std::make_shared<CesiumCurl::CurlAssetAccessor>(createCurlAssetAccessorOptions());
     }
-    Cesium3DTilesContent::registerAllTileContentTypes();
+    CesiumGltfConverters::registerAllConverterTypes();
 
 #if CESIUM_TRACING_ENABLED
     const auto timeNow = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now());
@@ -141,16 +136,12 @@ Context::~Context() {
     CESIUM_TRACE_SHUTDOWN();
 }
 
-const std::filesystem::path& Context::getCesiumExtensionLocation() const {
-    return _cesiumExtensionLocation;
+const ISubsystem& Context::getSubsystem() const {
+    return *_pSubsystem.get();
 }
 
-const std::filesystem::path& Context::getCertificatePath() const {
-    return _certificatePath;
-}
-
-const omni::fabric::Token& Context::getCesiumMdlPathToken() const {
-    return _cesiumMdlPathToken;
+ISubsystem& Context::getSubsystem() {
+    return *_pSubsystem.get();
 }
 
 std::shared_ptr<TaskProcessor> Context::getTaskProcessor() const {
@@ -169,8 +160,8 @@ std::shared_ptr<CesiumUtility::CreditSystem> Context::getCreditSystem() const {
     return _pCreditSystem;
 }
 
-std::shared_ptr<Logger> Context::getLogger() const {
-    return _pLogger;
+std::shared_ptr<ILogger> Context::getLogger() const {
+    return _pSubsystem->getLogger();
 }
 
 const AssetRegistry& Context::getAssetRegistry() const {
@@ -179,14 +170,6 @@ const AssetRegistry& Context::getAssetRegistry() const {
 
 AssetRegistry& Context::getAssetRegistry() {
     return *_pAssetRegistry.get();
-}
-
-const FabricResourceManager& Context::getFabricResourceManager() const {
-    return *_pFabricResourceManager.get();
-}
-
-FabricResourceManager& Context::getFabricResourceManager() {
-    return *_pFabricResourceManager.get();
 }
 
 const CesiumIonSessionManager& Context::getCesiumIonSessionManager() const {
@@ -206,10 +189,10 @@ CesiumIonServerManager& Context::getCesiumIonServerManager() {
 }
 
 void Context::clearStage() {
-    // The order is important. Clear the asset registry first so that Fabric
+    // The order is important. Clear the asset registry first so that subsystem
     // resources are released back into the pool. Then clear the pools.
     _pAssetRegistry->clear();
-    _pFabricResourceManager->clear();
+    _pSubsystem->clear();
     _pUsdNotificationHandler->clear();
 }
 
@@ -219,18 +202,20 @@ void Context::reloadStage() {
     // Populate the asset registry from prims already on the stage
     _pUsdNotificationHandler->onStageLoaded();
 
-    // Update FabricResourceManager settings
+    // Apply debug settings
     auto pData = _pAssetRegistry->getFirstData();
     if (pData) {
-        _pFabricResourceManager->setDisableMaterials(pData->getDebugDisableMaterials());
-        _pFabricResourceManager->setDisableTextures(pData->getDebugDisableTextures());
-        _pFabricResourceManager->setDisableGeometryPool(pData->getDebugDisableGeometryPool());
-        _pFabricResourceManager->setDisableMaterialPool(pData->getDebugDisableMaterialPool());
-        _pFabricResourceManager->setDisableTexturePool(pData->getDebugDisableTexturePool());
-        _pFabricResourceManager->setGeometryPoolInitialCapacity(pData->getDebugGeometryPoolInitialCapacity());
-        _pFabricResourceManager->setMaterialPoolInitialCapacity(pData->getDebugMaterialPoolInitialCapacity());
-        _pFabricResourceManager->setTexturePoolInitialCapacity(pData->getDebugTexturePoolInitialCapacity());
-        _pFabricResourceManager->setDebugRandomColors(pData->getDebugRandomColors());
+        _pSubsystem->applyDebugSettings(DebugSettings{
+            .disableMaterials = pData->getDebugDisableMaterials(),
+            .disableTextures = pData->getDebugDisableTextures(),
+            .disableGeometryPool = pData->getDebugDisableGeometryPool(),
+            .disableMaterialPool = pData->getDebugDisableMaterialPool(),
+            .disableTexturePool = pData->getDebugDisableTexturePool(),
+            .geometryPoolInitialCapacity = pData->getDebugGeometryPoolInitialCapacity(),
+            .materialPoolInitialCapacity = pData->getDebugMaterialPoolInitialCapacity(),
+            .texturePoolInitialCapacity = pData->getDebugTexturePoolInitialCapacity(),
+            .randomColors = pData->getDebugRandomColors(),
+        });
     }
 }
 
@@ -254,7 +239,7 @@ void Context::onUsdStageChanged(int64_t usdStageId) {
 
     // Remove references to the old stage
     _pUsdStage = nullptr;
-    _pFabricStage = nullptr;
+    _pSubsystem->releaseStage();
     _usdStageId = 0;
 
     // Now it's safe to clear anything else that references the old stage
@@ -264,9 +249,7 @@ void Context::onUsdStageChanged(int64_t usdStageId) {
         _pUsdStage =
             pxr::UsdUtilsStageCache::Get().Find(pxr::UsdStageCache::Id::FromLongInt(static_cast<long>(usdStageId)));
 
-        const auto iFabricStage = carb::getCachedInterface<omni::fabric::IStageReaderWriter>();
-        const auto fabricStageId = iFabricStage->get(omni::fabric::UsdStageId(static_cast<uint64_t>(usdStageId)));
-        _pFabricStage = std::make_unique<omni::fabric::StageReaderWriter>(fabricStageId);
+        _pSubsystem->acquireStage(usdStageId);
 
         _usdStageId = usdStageId;
 
@@ -290,10 +273,6 @@ bool Context::hasUsdStage() const {
     return getUsdStageId() != 0;
 }
 
-omni::fabric::StageReaderWriter& Context::getFabricStage() const {
-    return *_pFabricStage.get();
-}
-
 RenderStatistics Context::getRenderStatistics() const {
     RenderStatistics renderStatistics;
 
@@ -301,14 +280,15 @@ RenderStatistics Context::getRenderStatistics() const {
         return renderStatistics;
     }
 
-    const auto fabricStatistics = FabricUtil::getStatistics(getFabricStage());
-    renderStatistics.materialsCapacity = fabricStatistics.materialsCapacity;
-    renderStatistics.materialsLoaded = fabricStatistics.materialsLoaded;
-    renderStatistics.geometriesCapacity = fabricStatistics.geometriesCapacity;
-    renderStatistics.geometriesLoaded = fabricStatistics.geometriesLoaded;
-    renderStatistics.geometriesRendered = fabricStatistics.geometriesRendered;
-    renderStatistics.trianglesLoaded = fabricStatistics.trianglesLoaded;
-    renderStatistics.trianglesRendered = fabricStatistics.trianglesRendered;
+    SubsystemStatistics subsystemStatistics = _pSubsystem->getStatistics();
+
+    renderStatistics.materialsCapacity = subsystemStatistics.materialsCapacity;
+    renderStatistics.materialsLoaded = subsystemStatistics.materialsLoaded;
+    renderStatistics.geometriesCapacity = subsystemStatistics.geometriesCapacity;
+    renderStatistics.geometriesLoaded = subsystemStatistics.geometriesLoaded;
+    renderStatistics.geometriesRendered = subsystemStatistics.geometriesRendered;
+    renderStatistics.trianglesLoaded = subsystemStatistics.trianglesLoaded;
+    renderStatistics.trianglesRendered = subsystemStatistics.trianglesRendered;
 
     const auto& tilesets = _pAssetRegistry->getTilesets();
     for (const auto& pTileset : tilesets) {
@@ -328,8 +308,6 @@ RenderStatistics Context::getRenderStatistics() const {
 }
 
 int64_t Context::getContextId() const {
-    // Creating a Fabric prim with the same path as a previously destroyed prim causes a crash.
-    // The contextId is randomly generated and ensures that Fabric prim paths are unique even across extension reloads.
     return _contextId;
 }
 
