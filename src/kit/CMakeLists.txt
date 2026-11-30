@@ -41,6 +41,7 @@ setup_lib(
         carb
         omni_kit
         omni_ui
+        pybind11
         boost_preprocessor
         gsl
     ADDITIONAL_LIBRARIES
