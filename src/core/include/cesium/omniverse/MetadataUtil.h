@@ -2,9 +2,9 @@
 
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/DataType.h"
-#include "cesium/omniverse/FabricPropertyInfo.h"
 #include "cesium/omniverse/GltfUtil.h"
-#include "cesium/omniverse/Logger.h"
+#include "cesium/omniverse/ILogger.h"
+#include "cesium/omniverse/PropertyInfo.h"
 
 #include <CesiumGltf/ExtensionExtMeshFeatures.h>
 #include <CesiumGltf/ExtensionMeshPrimitiveExtStructuralMetadata.h>
@@ -16,8 +16,8 @@
 #include <CesiumGltf/PropertyTextureView.h>
 
 namespace cesium::omniverse {
-struct FabricPropertyDescriptor;
-struct FabricTextureData;
+struct PropertyDescriptor;
+struct TextureData;
 } // namespace cesium::omniverse
 
 namespace cesium::omniverse::MetadataUtil {
@@ -148,8 +148,7 @@ void forEachPropertyTextureProperty(
         }
 
         propertyTextureView.forEachProperty(
-            [&context,
-             callback = std::forward<Callback>(callback),
+            [callback = std::forward<Callback>(callback),
              &unsupportedCallback,
              &propertyTextureView,
              &pStructuralMetadataModel,
@@ -247,8 +246,7 @@ void forEachPropertyTableProperty(
             }
 
             propertyTableView.forEachProperty(
-                [&context,
-                 callback = std::forward<Callback>(callback),
+                [callback = std::forward<Callback>(callback),
                  &unsupportedCallback,
                  &propertyTableView,
                  &pStructuralMetadataModel,
@@ -339,7 +337,7 @@ void forEachStyleablePropertyAttributeProperty(
                 const auto& attribute = propertyAttributeProperty.attribute;
 
                 // For some reason the static cast is needed in MSVC
-                const auto propertyInfo = FabricPropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
+                const auto propertyInfo = PropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
                     propertyAttributePropertyView.offset(),
                     propertyAttributePropertyView.scale(),
                     propertyAttributePropertyView.min(),
@@ -349,11 +347,10 @@ void forEachStyleablePropertyAttributeProperty(
                     propertyAttributePropertyView.defaultValue(),
                 };
 
-                const auto property =
-                    FabricPropertyAttributePropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
-                        attribute,
-                        propertyInfo,
-                    };
+                const auto property = PropertyAttributePropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
+                    attribute,
+                    propertyInfo,
+                };
 
                 callback(propertyId, propertyAttributePropertyView, property);
             }
@@ -373,7 +370,7 @@ void forEachStyleablePropertyTextureProperty(
         context,
         model,
         primitive,
-        [&context, callback = std::forward<Callback>(callback), &unsupportedCallback, &model](
+        [callback = std::forward<Callback>(callback), &unsupportedCallback, &model](
             const std::string& propertyId,
             [[maybe_unused]] const CesiumGltf::Schema& schema,
             [[maybe_unused]] const CesiumGltf::Class& classDefinition,
@@ -428,7 +425,7 @@ void forEachStyleablePropertyTextureProperty(
                         return;
                     }
 
-                    const auto propertyInfo = FabricPropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
+                    const auto propertyInfo = PropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
                         propertyTexturePropertyView.offset(),
                         propertyTexturePropertyView.scale(),
                         propertyTexturePropertyView.min(),
@@ -438,12 +435,11 @@ void forEachStyleablePropertyTextureProperty(
                         propertyTexturePropertyView.defaultValue(),
                     };
 
-                    const auto property =
-                        FabricPropertyTexturePropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
-                            textureInfo,
-                            static_cast<uint64_t>(propertyTextureProperty.index),
-                            propertyInfo,
-                        };
+                    const auto property = PropertyTexturePropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
+                        textureInfo,
+                        static_cast<uint64_t>(propertyTextureProperty.index),
+                        propertyInfo,
+                    };
 
                     callback(propertyId, propertyTexturePropertyView, property);
                 }
@@ -547,7 +543,7 @@ void forEachStyleablePropertyTableProperty(
                                 propertyId));
                     }
 
-                    const auto propertyInfo = FabricPropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
+                    const auto propertyInfo = PropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
                         propertyTablePropertyView.offset(),
                         propertyTablePropertyView.scale(),
                         propertyTablePropertyView.min(),
@@ -557,11 +553,10 @@ void forEachStyleablePropertyTableProperty(
                         propertyTablePropertyView.defaultValue(),
                     };
 
-                    const auto property =
-                        FabricPropertyTablePropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
-                            featureIdSetIndex,
-                            propertyInfo,
-                        };
+                    const auto property = PropertyTablePropertyInfo<static_cast<cesium::omniverse::DataType>(type)>{
+                        featureIdSetIndex,
+                        propertyInfo,
+                    };
 
                     callback(propertyId, propertyTablePropertyView, property);
                 }
@@ -570,7 +565,7 @@ void forEachStyleablePropertyTableProperty(
         unsupportedCallback);
 }
 
-std::tuple<std::vector<FabricPropertyDescriptor>, std::map<std::string, std::string>> getStyleableProperties(
+std::tuple<std::vector<PropertyDescriptor>, std::map<std::string, std::string>> getStyleableProperties(
     const Context& context,
     const CesiumGltf::Model& model,
     const CesiumGltf::MeshPrimitive& primitive);
@@ -585,7 +580,7 @@ std::unordered_map<uint64_t, uint64_t> getPropertyTextureIndexMapping(
     const CesiumGltf::Model& model,
     const CesiumGltf::MeshPrimitive& primitive);
 
-std::vector<FabricTextureData> encodePropertyTables(
+std::vector<TextureData> encodePropertyTables(
     const Context& context,
     const CesiumGltf::Model& model,
     const CesiumGltf::MeshPrimitive& primitive);

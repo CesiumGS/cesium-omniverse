@@ -1,10 +1,9 @@
 #include "cesium/omniverse/GltfUtil.h"
 
 #include "cesium/omniverse/DataType.h"
-#include "cesium/omniverse/FabricFeaturesInfo.h"
-#include "cesium/omniverse/FabricMaterialInfo.h"
-#include "cesium/omniverse/FabricTextureInfo.h"
-#include "cesium/omniverse/FabricVertexAttributeDescriptor.h"
+#include "cesium/omniverse/FeaturesInfo.h"
+#include "cesium/omniverse/MaterialInfo.h"
+#include "cesium/omniverse/TextureInfo.h"
 
 #include <CesiumGltf/Material.h>
 
@@ -167,16 +166,16 @@ double getAlphaCutoff(const CesiumGltf::Material& material) {
     return material.alphaCutoff;
 }
 
-FabricAlphaMode getAlphaMode(const CesiumGltf::Material& material) {
+AlphaMode getAlphaMode(const CesiumGltf::Material& material) {
     if (material.alphaMode == CesiumGltf::Material::AlphaMode::OPAQUE) {
-        return FabricAlphaMode::OPAQUE;
+        return AlphaMode::OPAQUE;
     } else if (material.alphaMode == CesiumGltf::Material::AlphaMode::MASK) {
-        return FabricAlphaMode::MASK;
+        return AlphaMode::MASK;
     } else if (material.alphaMode == CesiumGltf::Material::AlphaMode::BLEND) {
-        return FabricAlphaMode::BLEND;
+        return AlphaMode::BLEND;
     }
 
-    return FabricAlphaMode::OPAQUE;
+    return AlphaMode::OPAQUE;
 }
 
 double getBaseAlpha(const CesiumGltf::MaterialPBRMetallicRoughness& pbrMetallicRoughness) {
@@ -241,7 +240,7 @@ double getDefaultAlphaCutoff() {
     return getAlphaCutoff(defaultMaterial);
 }
 
-FabricAlphaMode getDefaultAlphaMode() {
+AlphaMode getDefaultAlphaMode() {
     return getAlphaMode(defaultMaterial);
 }
 
@@ -293,8 +292,8 @@ int32_t getDefaultWrapT() {
     return getWrapT(defaultSampler);
 }
 
-FabricTextureInfo getTextureInfo(const CesiumGltf::Model& model, const CesiumGltf::TextureInfo& textureInfoGltf) {
-    FabricTextureInfo textureInfo = getDefaultTextureInfo();
+TextureInfo getTextureInfo(const CesiumGltf::Model& model, const CesiumGltf::TextureInfo& textureInfoGltf) {
+    TextureInfo textureInfo = getDefaultTextureInfo();
 
     textureInfo.setIndex = static_cast<uint64_t>(textureInfoGltf.texCoord);
 
@@ -328,9 +327,9 @@ template <typename T> std::vector<uint8_t> getChannels(const T& textureInfoWithC
     return channels;
 }
 
-FabricTextureInfo
+TextureInfo
 getFeatureIdTextureInfo(const CesiumGltf::Model& model, const CesiumGltf::FeatureIdTexture& featureIdTexture) {
-    FabricTextureInfo textureInfo = getTextureInfo(model, featureIdTexture);
+    TextureInfo textureInfo = getTextureInfo(model, featureIdTexture);
     textureInfo.channels = getChannels(featureIdTexture);
     return textureInfo;
 }
@@ -345,35 +344,7 @@ const CesiumImage::ImageAsset* getImageCesium(const CesiumGltf::Model& model, co
     return nullptr;
 }
 
-std::pair<std::string, uint64_t> parseAttributeName(const std::string& attributeName) {
-    auto searchPosition = static_cast<int>(attributeName.size()) - 1;
-    auto lastUnderscorePosition = -1;
-    while (searchPosition > 0) {
-        const auto character = attributeName[static_cast<uint64_t>(searchPosition)];
-        if (!isdigit(character)) {
-            if (character == '_') {
-                lastUnderscorePosition = searchPosition;
-            }
-
-            break;
-        }
-        --searchPosition;
-    }
-
-    std::string semantic;
-    uint64_t setIndexU64 = 0;
-    if (lastUnderscorePosition == -1) {
-        semantic = attributeName;
-    } else {
-        semantic = attributeName.substr(0, static_cast<uint64_t>(lastUnderscorePosition));
-        std::from_chars(
-            attributeName.data() + lastUnderscorePosition + 1,
-            attributeName.data() + attributeName.size(),
-            setIndexU64);
-    }
-
-    return std::make_pair(semantic, setIndexU64);
-}
+} // namespace
 
 std::optional<DataType> getVertexAttributeTypeFromGltf(const CesiumGltf::Accessor& accessor) {
     const auto& type = accessor.type;
@@ -469,7 +440,35 @@ std::optional<DataType> getVertexAttributeTypeFromGltf(const CesiumGltf::Accesso
     return std::nullopt;
 }
 
-} // namespace
+std::pair<std::string, uint64_t> parseAttributeName(const std::string& attributeName) {
+    auto searchPosition = static_cast<int>(attributeName.size()) - 1;
+    auto lastUnderscorePosition = -1;
+    while (searchPosition > 0) {
+        const auto character = attributeName[static_cast<uint64_t>(searchPosition)];
+        if (!isdigit(character)) {
+            if (character == '_') {
+                lastUnderscorePosition = searchPosition;
+            }
+
+            break;
+        }
+        --searchPosition;
+    }
+
+    std::string semantic;
+    uint64_t setIndexU64 = 0;
+    if (lastUnderscorePosition == -1) {
+        semantic = attributeName;
+    } else {
+        semantic = attributeName.substr(0, static_cast<uint64_t>(lastUnderscorePosition));
+        std::from_chars(
+            attributeName.data() + lastUnderscorePosition + 1,
+            attributeName.data() + attributeName.size(),
+            setIndexU64);
+    }
+
+    return std::make_pair(semantic, setIndexU64);
+}
 
 PositionsAccessor getPositions(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
     const auto positionsView = getPositionsView(model, primitive);
@@ -654,7 +653,7 @@ const CesiumImage::ImageAsset* getFeatureIdTextureImage(
     return featureIdTextureView.getImage();
 }
 
-FabricMaterialInfo getMaterialInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
+MaterialInfo getMaterialInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
     if (!hasMaterial(primitive)) {
         return getDefaultMaterialInfo();
     }
@@ -695,7 +694,7 @@ FabricMaterialInfo getMaterialInfo(const CesiumGltf::Model& model, const CesiumG
     return materialInfo;
 }
 
-FabricFeaturesInfo getFeaturesInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
+FeaturesInfo getFeaturesInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
     const auto& pMeshFeatures = primitive.getExtension<CesiumGltf::ExtensionExtMeshFeatures>();
     if (!pMeshFeatures) {
         return {};
@@ -703,14 +702,14 @@ FabricFeaturesInfo getFeaturesInfo(const CesiumGltf::Model& model, const CesiumG
 
     const auto& featureIds = pMeshFeatures->featureIds;
 
-    FabricFeaturesInfo featuresInfo;
+    FeaturesInfo featuresInfo;
     featuresInfo.featureIds.reserve(featureIds.size());
 
     for (const auto& featureId : featureIds) {
         const auto nullFeatureId = CppUtil::castOptional<uint64_t>(featureId.nullFeatureId);
         const auto featureCount = static_cast<uint64_t>(featureId.featureCount);
 
-        auto featureIdStorage = std::variant<std::monostate, uint64_t, FabricTextureInfo>();
+        auto featureIdStorage = std::variant<std::monostate, uint64_t, TextureInfo>();
 
         if (featureId.attribute.has_value()) {
             featureIdStorage = static_cast<uint64_t>(featureId.attribute.value());
@@ -726,60 +725,8 @@ FabricFeaturesInfo getFeaturesInfo(const CesiumGltf::Model& model, const CesiumG
     return featuresInfo;
 }
 
-std::set<FabricVertexAttributeDescriptor>
-getCustomVertexAttributes(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
-    constexpr std::array<std::string_view, 8> knownSemantics = {{
-        "POSITION",
-        "NORMAL",
-        "TANGENT",
-        "TEXCOORD",
-        "COLOR",
-        "JOINTS",
-        "WEIGHTS",
-        "_CESIUMOVERLAY",
-    }};
-
-    std::set<FabricVertexAttributeDescriptor> customVertexAttributes;
-
-    for (const auto& attribute : primitive.attributes) {
-        const auto& attributeName = attribute.first;
-        const auto [semantic, setIndex] = parseAttributeName(attributeName);
-        if (CppUtil::contains(knownSemantics, semantic)) {
-            continue;
-        }
-
-        auto pAccessor = model.getSafe(&model.accessors, static_cast<int32_t>(attribute.second));
-        if (!pAccessor) {
-            continue;
-        }
-
-        const auto valid = createAccessorView(model, *pAccessor, [](const auto& accessorView) {
-            return accessorView.status() == CesiumGltf::AccessorViewStatus::Valid;
-        });
-
-        if (!valid) {
-            continue;
-        }
-
-        const auto type = getVertexAttributeTypeFromGltf(*pAccessor);
-
-        if (!type.has_value()) {
-            continue;
-        }
-
-        const auto fabricAttributeNameStr = fmt::format("primvars:{}", attributeName);
-        const auto fabricInterpolationNameStr = fmt::format("primvars:{}:interpolation", attributeName);
-        const auto fabricAttributeName = omni::fabric::Token::createImmortal(fabricAttributeNameStr.c_str());
-        const auto fabricInterpolationName = omni::fabric::Token::createImmortal(fabricInterpolationNameStr.c_str());
-
-        customVertexAttributes.emplace(type.value(), fabricAttributeName, fabricInterpolationName, attributeName);
-    }
-
-    return customVertexAttributes;
-}
-
-const FabricMaterialInfo& getDefaultMaterialInfo() {
-    static const auto defaultInfo = FabricMaterialInfo{
+const MaterialInfo& getDefaultMaterialInfo() {
+    static const auto defaultInfo = MaterialInfo{
         getDefaultAlphaCutoff(),
         getDefaultAlphaMode(),
         getDefaultBaseAlpha(),
@@ -795,8 +742,8 @@ const FabricMaterialInfo& getDefaultMaterialInfo() {
     return defaultInfo;
 }
 
-const FabricTextureInfo& getDefaultTextureInfo() {
-    static const auto defaultInfo = FabricTextureInfo{
+const TextureInfo& getDefaultTextureInfo() {
+    static const auto defaultInfo = TextureInfo{
         getDefaultTexcoordOffset(),
         getDefaultTexcoordRotation(),
         getDefaultTexcoordScale(),
@@ -810,10 +757,10 @@ const FabricTextureInfo& getDefaultTextureInfo() {
     return defaultInfo;
 }
 
-FabricTextureInfo getPropertyTexturePropertyInfo(
+TextureInfo getPropertyTexturePropertyInfo(
     const CesiumGltf::Model& model,
     const CesiumGltf::PropertyTextureProperty& propertyTextureProperty) {
-    FabricTextureInfo textureInfo = getTextureInfo(model, propertyTextureProperty);
+    TextureInfo textureInfo = getTextureInfo(model, propertyTextureProperty);
     textureInfo.channels = getChannels(propertyTextureProperty);
     return textureInfo;
 }

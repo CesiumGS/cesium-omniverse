@@ -1,7 +1,8 @@
 #pragma once
 
 #include "cesium/omniverse/DataType.h"
-#include "cesium/omniverse/FabricVertexAttributeAccessors.h"
+#include "cesium/omniverse/DataTypeUtil.h"
+#include "cesium/omniverse/VertexAttributeAccessors.h"
 
 #include <CesiumGltf/Accessor.h>
 #include <glm/fwd.hpp>
@@ -21,13 +22,16 @@ struct ImageAsset;
 }
 
 namespace cesium::omniverse {
-struct FabricFeaturesInfo;
-struct FabricMaterialInfo;
-struct FabricTextureInfo;
-struct FabricVertexAttributeDescriptor;
+struct FeaturesInfo;
+struct MaterialInfo;
+struct TextureInfo;
 } // namespace cesium::omniverse
 
 namespace cesium::omniverse::GltfUtil {
+
+std::optional<DataType> getVertexAttributeTypeFromGltf(const CesiumGltf::Accessor& accessor);
+
+std::pair<std::string, uint64_t> parseAttributeName(const std::string& attributeName);
 
 PositionsAccessor getPositions(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
 
@@ -69,16 +73,13 @@ const CesiumImage::ImageAsset* getFeatureIdTextureImage(
     const CesiumGltf::MeshPrimitive& primitive,
     uint64_t featureIdSetIndex);
 
-FabricMaterialInfo getMaterialInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
+MaterialInfo getMaterialInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
 
-FabricFeaturesInfo getFeaturesInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
+FeaturesInfo getFeaturesInfo(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
 
-std::set<FabricVertexAttributeDescriptor>
-getCustomVertexAttributes(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
-
-const FabricMaterialInfo& getDefaultMaterialInfo();
-const FabricTextureInfo& getDefaultTextureInfo();
-FabricTextureInfo getPropertyTexturePropertyInfo(
+const MaterialInfo& getDefaultMaterialInfo();
+const TextureInfo& getDefaultTextureInfo();
+TextureInfo getPropertyTexturePropertyInfo(
     const CesiumGltf::Model& model,
     const CesiumGltf::PropertyTextureProperty& propertyTextureProperty);
 
