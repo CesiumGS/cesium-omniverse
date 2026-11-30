@@ -2,7 +2,7 @@
 
 ### v0.31.0 - 2026-12-01
 
-* Added basic support for loading 3D Tiles 2.0 tilesets (i.e., glTF 2.1 models).
+* Added basic support for loading 3D Tiles 2.0 tilesets (i.e., glTF 2.1 models) via URL.
 
 ### v0.30.0 - 2026-11-02
 
