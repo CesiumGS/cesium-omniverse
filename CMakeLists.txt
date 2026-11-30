@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 project(
     CesiumOmniverse
-    VERSION 0.30.0
+    VERSION 0.31.0
     DESCRIPTION "Cesium for Omniverse"
     LANGUAGES CXX C)
 
@@ -82,6 +82,7 @@ set(LINT_SOURCE_DIRECTORIES
     "${PROJECT_SOURCE_DIR}/src/bindings"
     "${PROJECT_SOURCE_DIR}/src/core"
     "${PROJECT_SOURCE_DIR}/src/kit"
+    "${PROJECT_SOURCE_DIR}/src/carbonite"
     "${PROJECT_SOURCE_DIR}/tests")
 
 # Source directories for coverage
