@@ -365,15 +365,39 @@ void FabricGeometry::reset() {
 
         *radianceSphericalHarmonicsDegreeFabric = DEFAULT_SPHERICAL_HARMONICS_DEGREE;
 
-        fabricStage.setArrayAttributeSize(_path, FabricTokens::positions(), 0);
-        fabricStage.setArrayAttributeSize(_path, FabricTokens::orientations(), 0);
-        fabricStage.setArrayAttributeSize(_path, FabricTokens::scales(), 0);
-        fabricStage.setArrayAttributeSize(_path, FabricTokens::opacities(), 0);
-        fabricStage.setArrayAttributeSize(_path, FabricTokens::radiance_sphericalHarmonicsCoefficients(), 0);
-        fabricStage.setArrayAttributeSize(_path, FabricTokens::timeVaryingAttributes(), 0);
+        // Workaround!
+        // Initialize splat with one fully transparent splat. It is never visible, but it makes the prim non-empty
+        // the first time the Fabric Scene Delegate sees it.
+        fabricStage.setArrayAttributeSize(_path, FabricTokens::positions(), 1);
+        fabricStage.setArrayAttributeSize(_path, FabricTokens::orientations(), 1);
+        fabricStage.setArrayAttributeSize(_path, FabricTokens::scales(), 1);
+        fabricStage.setArrayAttributeSize(_path, FabricTokens::opacities(), 1);
+        fabricStage.setArrayAttributeSize(_path, FabricTokens::radiance_sphericalHarmonicsCoefficients(), 1);
+        fabricStage.setArrayAttributeSize(_path, FabricTokens::timeVaryingAttributes(), 1);
 
         if (hasVertexColors) {
-            fabricStage.setArrayAttributeSize(_path, FabricTokens::primvars_displayColor(), 0);
+            fabricStage.setArrayAttributeSize(_path, FabricTokens::primvars_displayColor(), 1);
+        }
+
+        // clang-format off
+        const auto positionsFabric = fabricStage.getArrayAttributeWr<glm::fvec3>(_path, FabricTokens::positions());
+        const auto orientationsFabric = fabricStage.getArrayAttributeWr<glm::fvec4>(_path, FabricTokens::orientations());
+        const auto scalesFabric = fabricStage.getArrayAttributeWr<glm::fvec3>(_path, FabricTokens::scales());
+        const auto opacitiesFabric = fabricStage.getArrayAttributeWr<float>(_path, FabricTokens::opacities());
+        const auto radianceSphericalHarmonicCoefficientsFabric = fabricStage.getArrayAttributeWr<glm::fvec3>(_path, FabricTokens::radiance_sphericalHarmonicsCoefficients());
+        // clang-format on
+
+        positionsFabric[0] = glm::fvec3(0.0, 0.0, 0.0);
+        orientationsFabric[0] = glm::fvec4(1.0, 0.0, 0.0, 0.0);
+        scalesFabric[0] = glm::fvec3(1.0, 1.0, 1.0);
+        opacitiesFabric[0] = 0.0;
+        radianceSphericalHarmonicCoefficientsFabric[0] = glm::fvec3(0.0);
+
+        if (hasVertexColors) {
+            const auto vertexColorsFabric =
+                fabricStage.getArrayAttributeWr<glm::fvec3>(_path, FabricTokens::primvars_displayColor());
+
+            vertexColorsFabric[0] = glm::fvec3(0.0, 0.0, 0.0);
         }
     } else {
         const auto hasNormals = _geometryDescriptor.hasNormals();
