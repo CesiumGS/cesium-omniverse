@@ -31,6 +31,7 @@ class FabricGeometryDescriptor {
         const FeaturesInfo& featuresInfo,
         bool smoothNormals);
 
+    [[nodiscard]] bool isGaussianSplats() const;
     [[nodiscard]] bool hasNormals() const;
     [[nodiscard]] bool hasVertexColors() const;
     [[nodiscard]] bool hasVertexIds() const;
@@ -40,6 +41,7 @@ class FabricGeometryDescriptor {
     bool operator==(const FabricGeometryDescriptor& other) const = default;
 
   private:
+    bool _isGaussianSplats{false};
     bool _hasNormals{false};
     bool _hasVertexColors{false};
     bool _hasVertexIds{false};

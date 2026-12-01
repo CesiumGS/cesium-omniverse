@@ -20,13 +20,18 @@ FabricGeometryDescriptor::FabricGeometryDescriptor(
     const CesiumGltf::MeshPrimitive& primitive,
     const FeaturesInfo& featuresInfo,
     bool smoothNormals)
-    : _hasNormals(GltfUtil::hasNormals(model, primitive, smoothNormals))
+    : _isGaussianSplats(GltfUtil::isGaussianSplats(primitive))
+    , _hasNormals(GltfUtil::hasNormals(model, primitive, smoothNormals))
     , _hasVertexColors(GltfUtil::hasVertexColors(model, primitive, 0))
     , _hasVertexIds(FeaturesUtil::hasFeatureIdType(featuresInfo, FeatureIdType::INDEX))
     , _texcoordSetCount(
           GltfUtil::getTexcoordSetIndexes(model, primitive).size() +
           GltfUtil::getRasterOverlayTexcoordSetIndexes(model, primitive).size())
     , _customVertexAttributes(FabricGltfUtil::getCustomVertexAttributes(model, primitive)) {}
+
+bool FabricGeometryDescriptor::isGaussianSplats() const {
+    return _isGaussianSplats;
+}
 
 bool FabricGeometryDescriptor::hasNormals() const {
     return _hasNormals;

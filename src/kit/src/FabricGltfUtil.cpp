@@ -8,7 +8,7 @@ namespace cesium::omniverse::FabricGltfUtil {
 
 std::set<FabricVertexAttributeDescriptor>
 getCustomVertexAttributes(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive) {
-    constexpr std::array<std::string_view, 8> knownSemantics = {{
+    constexpr std::array<std::string_view, 15> knownSemantics = {{
         "POSITION",
         "NORMAL",
         "TANGENT",
@@ -17,6 +17,13 @@ getCustomVertexAttributes(const CesiumGltf::Model& model, const CesiumGltf::Mesh
         "JOINTS",
         "WEIGHTS",
         "_CESIUMOVERLAY",
+        "KHR_gaussian_splatting:ROTATION",
+        "KHR_gaussian_splatting:SCALE",
+        "KHR_gaussian_splatting:OPACITY",
+        "KHR_gaussian_splatting:SH_DEGREE_0_COEF",
+        "KHR_gaussian_splatting:SH_DEGREE_1_COEF",
+        "KHR_gaussian_splatting:SH_DEGREE_2_COEF",
+        "KHR_gaussian_splatting:SH_DEGREE_3_COEF",
     }};
 
     std::set<FabricVertexAttributeDescriptor> customVertexAttributes;

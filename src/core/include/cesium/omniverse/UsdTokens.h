@@ -24,6 +24,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 #define USD_TOKENS_1 \
     (base_color_texture) \
+    (Boundable) \
+    (cameraDistance) \
     (cesium_base_color_texture_float4) \
     (cesium_feature_id_int) \
     (cesium_raster_overlay_float4) \
@@ -70,29 +72,62 @@ PXR_NAMESPACE_OPEN_SCOPE
     (cesium_property_float2) \
     (cesium_property_float3) \
     (cesium_property_float4) \
-    (cesium_property_int) \
-    (cesium_property_int2) \
-    (cesium_property_int3) \
-    (cesium_property_int4)
+    (cesium_property_int)
 
 #define USD_TOKENS_2 \
+    (cesium_property_int2) \
+    (cesium_property_int3) \
+    (cesium_property_int4) \
     (clipping_raster_overlay_resolver) \
     (doubleSided) \
     (extent) \
+    (geometry) \
     (faceVertexCounts) \
     (faceVertexIndices) \
     (raster_overlay) \
     (raster_overlay_resolver) \
+    (Gprim) \
+    (Imageable) \
+    (inherited) \
     (Material) \
+    (MaterialBindingAPI) \
     (Mesh) \
     (none) \
     (normals) \
+    (opacities) \
+    (orientations) \
+    (perspective) \
+    (ParticleField) \
+    (ParticleField3DGaussianSplat) \
+    (ParticleFieldKernelBaseAPI) \
+    (ParticleFieldKernelGaussianEllipsoidAPI) \
+    (ParticleFieldPositionAttributeAPI) \
+    (ParticleFieldPositionBaseAPI) \
+    (ParticleFieldOpacityAttributeAPI) \
+    (ParticleFieldOrientationAttributeAPI) \
+    (ParticleFieldRadianceBaseAPI) \
+    (ParticleFieldScaleAttributeAPI) \
+    (ParticleFieldSphericalHarmonicsAttributeAPI) \
+    (PointBased) \
     (points) \
+    (positions) \
+    (PrimvarsAPI) \
+    (projectionModeHint) \
+    (purpose) \
+    (scales) \
+    (SchemaBase) \
     (Shader) \
+    (sortingModeHint) \
     (sourceAsset) \
     (subdivisionScheme) \
+    (timeVaryingAttributes) \
+    (Typed) \
     (vertex) \
     (vertexId) \
+    (visibility)
+
+#define USD_TOKENS_3 \
+    (Xformable) \
     (_cesium_gltfLocalToEcefTransform) \
     (_cesium_tilesetId) \
     (_deletedPrims) \
@@ -125,9 +160,7 @@ PXR_NAMESPACE_OPEN_SCOPE
     ((inputs_maximum_value, "inputs:maximum_value")) \
     ((inputs_metallic_factor, "inputs:metallic_factor")) \
     ((inputs_no_data, "inputs:no_data")) \
-    ((inputs_null_feature_id, "inputs:null_feature_id"))
-
-#define USD_TOKENS_3 \
+    ((inputs_null_feature_id, "inputs:null_feature_id")) \
     ((inputs_offset, "inputs:offset")) \
     ((inputs_primvar_name, "inputs:primvar_name")) \
     ((inputs_property_id, "inputs:property_id")) \
@@ -143,10 +176,14 @@ PXR_NAMESPACE_OPEN_SCOPE
     ((inputs_tile_color, "inputs:tile_color")) \
     ((inputs_wrap_s, "inputs:wrap_s")) \
     ((inputs_wrap_t, "inputs:wrap_t")) \
-    ((material_binding, "material:binding")) \
+    ((material_binding, "material:binding"))
+
+#define USD_TOKENS_4 \
     ((normals_interpolation, "normals:interpolation")) \
     ((omni_fabric_localMatrix, "omni:fabric:localMatrix")) \
+    ((omni_fabric_resetXformStack, "omni:fabric:resetXformStack")) \
     ((omni_fabric_worldMatrix, "omni:fabric:worldMatrix")) \
+    ((omni_rtx_skip, "omni:rtx:skip")) \
     ((outputs_mdl_displacement, "outputs:mdl:displacement")) \
     ((outputs_mdl_surface, "outputs:mdl:surface")) \
     ((outputs_mdl_volume, "outputs:mdl:volume")) \
@@ -154,9 +191,13 @@ PXR_NAMESPACE_OPEN_SCOPE
     ((primvars_COLOR_0, "primvars:COLOR_0")) \
     ((primvars_COLOR_0_interpolation, "primvars:COLOR_0:interpolation")) \
     ((primvars_displayColor, "primvars:displayColor")) \
+    ((primvars_displayColor_interpolation, "primvars:displayColor:interpolation")) \
     ((primvars_displayOpacity, "primvars:displayOpacity")) \
     ((primvars_vertexId, "primvars:vertexId")) \
     ((primvars_vertexId_interpolation, "primvars:vertexId:interpolation")) \
+    ((radiance_sphericalHarmonicsDegree, "radiance:sphericalHarmonicsDegree")) \
+    ((radiance_sphericalHarmonicsCoefficients, "radiance:sphericalHarmonicsCoefficients")) \
+    ((TfType_Root, "TfType::_Root")) \
     ((xformOp_orient, "xformOp:orient")) \
     ((xformOp_rotateXYZ, "xformOp:rotateXYZ")) \
     ((xformOp_rotateXZY, "xformOp:rotateXZY")) \
@@ -176,6 +217,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 TF_DECLARE_PUBLIC_TOKENS(UsdTokens1, USD_TOKENS_1);
 TF_DECLARE_PUBLIC_TOKENS(UsdTokens2, USD_TOKENS_2);
 TF_DECLARE_PUBLIC_TOKENS(UsdTokens3, USD_TOKENS_3);
+TF_DECLARE_PUBLIC_TOKENS(UsdTokens4, USD_TOKENS_4);
 
 #ifdef CESIUM_OMNI_CLANG
 #pragma clang diagnostic pop

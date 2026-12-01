@@ -6,6 +6,7 @@ namespace cesium::omniverse::FabricTokens {
 FABRIC_DEFINE_TOKENS_1(USD_TOKENS_1);
 FABRIC_DEFINE_TOKENS_2(USD_TOKENS_2);
 FABRIC_DEFINE_TOKENS_3(USD_TOKENS_3);
+FABRIC_DEFINE_TOKENS_4(USD_TOKENS_4);
 
 namespace {
 std::mutex tokenMutex;
