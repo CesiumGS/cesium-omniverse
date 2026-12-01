@@ -1,0 +1,63 @@
+#pragma once
+
+#ifdef CESIUM_OMNI_MSVC
+#pragma push_macro("OPAQUE")
+#undef OPAQUE
+#endif
+
+#include "cesium/omniverse/SubsystemPrepareRendererResources.h"
+
+namespace cesium::omniverse {
+
+class Context;
+class OvstageSubsystem;
+class OmniTileset;
+
+class OvstagePrepareRenderResources final : public SubsystemPrepareRendererResources {
+  public:
+    OvstagePrepareRenderResources(Context* pContext, OvstageSubsystem* pSubsystem, OmniTileset* pTileset);
+    ~OvstagePrepareRenderResources() override = default;
+    OvstagePrepareRenderResources(const OvstagePrepareRenderResources&) = delete;
+    OvstagePrepareRenderResources& operator=(const OvstagePrepareRenderResources&) = delete;
+    OvstagePrepareRenderResources(OvstagePrepareRenderResources&&) noexcept = default;
+    OvstagePrepareRenderResources& operator=(OvstagePrepareRenderResources&&) noexcept = default;
+
+    CesiumAsync::Future<Cesium3DTilesSelection::TileLoadResultAndRenderResources> prepareInLoadThread(
+        const CesiumAsync::AsyncSystem& asyncSystem,
+        Cesium3DTilesSelection::TileLoadResult&& tileLoadResult,
+        const glm::dmat4& tileToEcefTransform,
+        const std::any& rendererOptions) override;
+
+    void* prepareInMainThread(Cesium3DTilesSelection::Tile& tile, void* pLoadThreadResult) override;
+
+    void free(Cesium3DTilesSelection::Tile& tile, void* pLoadThreadResult, void* pMainThreadResult) noexcept override;
+
+    void* prepareRasterInLoadThread(CesiumImage::ImageAsset& image, const std::any& rendererOptions) override;
+
+    void*
+    prepareRasterInMainThread(CesiumRasterOverlays::RasterOverlayTile& rasterTile, void* pLoadThreadResult) override;
+
+    void freeRaster(
+        const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
+        void* pLoadThreadResult,
+        void* pMainThreadResult) noexcept override;
+
+    void attachRasterInMainThread(
+        const Cesium3DTilesSelection::Tile& tile,
+        int32_t overlayTextureCoordinateID,
+        const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
+        void* pMainThreadRendererResources,
+        const glm::dvec2& translation,
+        const glm::dvec2& scale) override;
+
+    void detachRasterInMainThread(
+        const Cesium3DTilesSelection::Tile& tile,
+        int32_t overlayTextureCoordinateID,
+        const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
+        void* pMainThreadRendererResources) noexcept override;
+
+  private:
+    OvstageSubsystem* _pSubsystem;
+};
+
+} // namespace cesium::omniverse
