@@ -1,11 +1,12 @@
-#include "cesium/omniverse/OmniGlobeAnchor.h"
+#include "cesium/omniverse/UsdGlobeAnchor.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/MathUtil.h"
-#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/UsdUtil.h"
 
@@ -43,21 +44,22 @@
 
 namespace cesium::omniverse {
 
-OmniGlobeAnchor::OmniGlobeAnchor(Context* pContext, const pxr::SdfPath& path)
+UsdGlobeAnchor::UsdGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
     : _pContext(pContext)
+    , _pUsdManager(pUsdManager)
     , _path(path) {
 
     initialize();
 }
 
-OmniGlobeAnchor::~OmniGlobeAnchor() = default;
+UsdGlobeAnchor::~UsdGlobeAnchor() = default;
 
-const pxr::SdfPath& OmniGlobeAnchor::getPath() const {
+const pxr::SdfPath& UsdGlobeAnchor::getPath() const {
     return _path;
 }
 
-bool OmniGlobeAnchor::getDetectTransformChanges() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+bool UsdGlobeAnchor::getDetectTransformChanges() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return true;
     }
@@ -68,8 +70,8 @@ bool OmniGlobeAnchor::getDetectTransformChanges() const {
     return detectTransformChanges;
 }
 
-bool OmniGlobeAnchor::getAdjustOrientation() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+bool UsdGlobeAnchor::getAdjustOrientation() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return true;
     }
@@ -80,8 +82,8 @@ bool OmniGlobeAnchor::getAdjustOrientation() const {
     return adjustOrientation;
 }
 
-pxr::SdfPath OmniGlobeAnchor::getResolvedGeoreferencePath() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+pxr::SdfPath UsdGlobeAnchor::getResolvedGeoreferencePath() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return {};
     }
@@ -94,7 +96,7 @@ pxr::SdfPath OmniGlobeAnchor::getResolvedGeoreferencePath() const {
     }
 
     // Fall back to using the first georeference if there's no explicit binding
-    const auto pGeoreference = _pContext->getAssetRegistry().getFirstGeoreference();
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getFirstGeoreference();
     if (pGeoreference) {
         return pGeoreference->getPath();
     }
@@ -102,7 +104,7 @@ pxr::SdfPath OmniGlobeAnchor::getResolvedGeoreferencePath() const {
     return {};
 }
 
-void OmniGlobeAnchor::updateByEcefPosition() {
+void UsdGlobeAnchor::updateByEcefPosition() {
     initialize();
 
     if (!isAnchorValid()) {
@@ -120,7 +122,7 @@ void OmniGlobeAnchor::updateByEcefPosition() {
     auto primLocalToEcefTransform = _pAnchor->getAnchorToFixedTransform();
     primLocalToEcefTransform[3] = glm::dvec4(primLocalToEcefTranslation, 1.0);
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
 
     _pAnchor->setAnchorToFixedTransform(
         primLocalToEcefTransform, getAdjustOrientation(), pGeoreference->getEllipsoid());
@@ -128,7 +130,7 @@ void OmniGlobeAnchor::updateByEcefPosition() {
     finalize();
 }
 
-void OmniGlobeAnchor::updateByGeographicCoordinates() {
+void UsdGlobeAnchor::updateByGeographicCoordinates() {
     initialize();
 
     if (!isAnchorValid()) {
@@ -143,7 +145,7 @@ void OmniGlobeAnchor::updateByGeographicCoordinates() {
         return;
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
     const auto& ellipsoid = pGeoreference->getEllipsoid();
 
     const auto primLocalToEcefTranslation = ellipsoid.cartographicToCartesian(geographicCoordinates);
@@ -156,7 +158,7 @@ void OmniGlobeAnchor::updateByGeographicCoordinates() {
     finalize();
 }
 
-void OmniGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
+void UsdGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
     initialize();
 
     if (!isAnchorValid()) {
@@ -177,7 +179,7 @@ void OmniGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
         return;
     }
 
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     const auto xformOps = UsdUtil::getOrCreateTranslateRotateScaleOps(xformable);
     const auto opType = xformOps.value().rotateOrOrientOp.GetOpType();
@@ -196,7 +198,7 @@ void OmniGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
             getReversedEulerAngleOrder(xformOps->eulerAngleOrder));
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
 
     _pAnchor->setAnchorToLocalTransform(
         pGeoreference->getLocalCoordinateSystem(),
@@ -207,7 +209,7 @@ void OmniGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
     finalize();
 }
 
-void OmniGlobeAnchor::updateByGeoreference() {
+void UsdGlobeAnchor::updateByGeoreference() {
     initialize();
 
     if (!isAnchorValid()) {
@@ -217,20 +219,20 @@ void OmniGlobeAnchor::updateByGeoreference() {
     finalize();
 }
 
-bool OmniGlobeAnchor::isAnchorValid() const {
+bool UsdGlobeAnchor::isAnchorValid() const {
     const auto georeferencePath = getResolvedGeoreferencePath();
 
     if (georeferencePath.IsEmpty()) {
         return false;
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(georeferencePath);
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(georeferencePath);
 
     if (!pGeoreference) {
         return false;
     }
 
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return false;
@@ -245,14 +247,14 @@ bool OmniGlobeAnchor::isAnchorValid() const {
         return false;
     }
 
-    if (UsdUtil::getDebugDisableGeoreferencing(*_pContext)) {
+    if (UsdUtil::getDebugDisableGeoreferencing(*_pUsdManager)) {
         return false;
     }
 
     return true;
 }
 
-void OmniGlobeAnchor::initialize() {
+void UsdGlobeAnchor::initialize() {
     if (!isAnchorValid()) {
         _pAnchor = nullptr;
         return;
@@ -265,7 +267,7 @@ void OmniGlobeAnchor::initialize() {
     // This function has the effect of baking the world transform into the local transform, which is unavoidable
     // when using globe anchors.
 
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return;
@@ -281,7 +283,7 @@ void OmniGlobeAnchor::initialize() {
 
     // Compute the local to ecef transform
     const auto primLocalToEcefTransform =
-        UsdUtil::computePrimLocalToEcefTransform(*_pContext, getResolvedGeoreferencePath(), _path);
+        UsdUtil::computePrimLocalToEcefTransform(*_pUsdManager, getResolvedGeoreferencePath(), _path);
 
     // Now that the transform is computed, switch back to the original ops
     xformable.SetXformOpOrder(originalXformOps);
@@ -300,14 +302,14 @@ void OmniGlobeAnchor::initialize() {
     finalize();
 }
 
-void OmniGlobeAnchor::finalize() {
+void UsdGlobeAnchor::finalize() {
     savePrimLocalToEcefTranslation();
     saveGeographicCoordinates();
     savePrimLocalTransform();
 }
 
-glm::dvec3 OmniGlobeAnchor::getPrimLocalToEcefTranslation() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+glm::dvec3 UsdGlobeAnchor::getPrimLocalToEcefTranslation() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return {0.0, 0.0, 0.0};
     }
@@ -318,8 +320,8 @@ glm::dvec3 OmniGlobeAnchor::getPrimLocalToEcefTranslation() const {
     return UsdUtil::usdToGlmVector(primLocalToEcefTranslation);
 }
 
-CesiumGeospatial::Cartographic OmniGlobeAnchor::getGeographicCoordinates() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+CesiumGeospatial::Cartographic UsdGlobeAnchor::getGeographicCoordinates() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return {0.0, 0.0, 0.0};
     }
@@ -335,8 +337,8 @@ CesiumGeospatial::Cartographic OmniGlobeAnchor::getGeographicCoordinates() const
     return {glm::radians(longitude), glm::radians(latitude), height};
 }
 
-glm::dvec3 OmniGlobeAnchor::getPrimLocalTranslation() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+glm::dvec3 UsdGlobeAnchor::getPrimLocalTranslation() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return {0.0, 0.0, 0.0};
@@ -346,8 +348,8 @@ glm::dvec3 OmniGlobeAnchor::getPrimLocalTranslation() const {
     return UsdUtil::getTranslate(xformOps.value().translateOp);
 }
 
-glm::dvec3 OmniGlobeAnchor::getPrimLocalRotation() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+glm::dvec3 UsdGlobeAnchor::getPrimLocalRotation() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return {0.0, 0.0, 0.0};
@@ -364,8 +366,8 @@ glm::dvec3 OmniGlobeAnchor::getPrimLocalRotation() const {
     return glm::radians(UsdUtil::getRotate(rotateOrOrientOp));
 }
 
-glm::dquat OmniGlobeAnchor::getPrimLocalOrientation() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+glm::dquat UsdGlobeAnchor::getPrimLocalOrientation() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return {1.0, 0.0, 0.0, 0.0};
@@ -382,8 +384,8 @@ glm::dquat OmniGlobeAnchor::getPrimLocalOrientation() const {
     return UsdUtil::getOrient(rotateOrOrientOp);
 }
 
-glm::dvec3 OmniGlobeAnchor::getPrimLocalScale() const {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+glm::dvec3 UsdGlobeAnchor::getPrimLocalScale() const {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return {1.0, 1.0, 1.0};
@@ -393,8 +395,8 @@ glm::dvec3 OmniGlobeAnchor::getPrimLocalScale() const {
     return UsdUtil::getScale(xformOps.value().scaleOp);
 }
 
-void OmniGlobeAnchor::savePrimLocalToEcefTranslation() {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+void UsdGlobeAnchor::savePrimLocalToEcefTranslation() {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return;
     }
@@ -407,13 +409,13 @@ void OmniGlobeAnchor::savePrimLocalToEcefTranslation() {
     cesiumGlobeAnchor.GetPositionAttr().Set(UsdUtil::glmToUsdVector(primLocalToEcefTranslation));
 }
 
-void OmniGlobeAnchor::saveGeographicCoordinates() {
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+void UsdGlobeAnchor::saveGeographicCoordinates() {
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return;
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
     const auto& primLocalToEcefTransform = _pAnchor->getAnchorToFixedTransform();
     const auto primLocalToEcefTranslation = glm::dvec3(primLocalToEcefTransform[3]);
     const auto cartographic = pGeoreference->getEllipsoid().cartesianToCartographic(primLocalToEcefTranslation);
@@ -429,11 +431,11 @@ void OmniGlobeAnchor::saveGeographicCoordinates() {
     cesiumGlobeAnchor.GetAnchorHeightAttr().Set(cartographic->height);
 }
 
-void OmniGlobeAnchor::savePrimLocalTransform() {
+void UsdGlobeAnchor::savePrimLocalTransform() {
     // Ideally we would just use UsdGeomXformableAPI to set translation, rotation, scale, but this doesn't
-    // work when rotation and scale properties are double precision, which is common in Omniverse.
+    // work when rotation and scale properties are double precision, which is common in Usdverse.
 
-    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pContext->getUsdStage(), _path);
+    const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
         return;
@@ -444,7 +446,7 @@ void OmniGlobeAnchor::savePrimLocalTransform() {
     auto& [translateOp, rotateOrOrientOp, scaleOp, eulerAngleOrder] = xformOps.value();
     const auto opType = rotateOrOrientOp.GetOpType();
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(getResolvedGeoreferencePath());
 
     const auto primLocalToWorldTransform =
         _pAnchor->getAnchorToLocalTransform(pGeoreference->getLocalCoordinateSystem());

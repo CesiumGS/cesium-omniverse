@@ -23,15 +23,16 @@ class Ellipsoid;
 namespace cesium::omniverse {
 
 class Context;
+class UsdManager;
 
-class OmniGlobeAnchor {
+class UsdGlobeAnchor {
   public:
-    OmniGlobeAnchor(Context* pContext, const pxr::SdfPath& path);
-    ~OmniGlobeAnchor();
-    OmniGlobeAnchor(const OmniGlobeAnchor&) = delete;
-    OmniGlobeAnchor& operator=(const OmniGlobeAnchor&) = delete;
-    OmniGlobeAnchor(OmniGlobeAnchor&&) noexcept = default;
-    OmniGlobeAnchor& operator=(OmniGlobeAnchor&&) noexcept = default;
+    UsdGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~UsdGlobeAnchor();
+    UsdGlobeAnchor(const UsdGlobeAnchor&) = delete;
+    UsdGlobeAnchor& operator=(const UsdGlobeAnchor&) = delete;
+    UsdGlobeAnchor(UsdGlobeAnchor&&) noexcept = default;
+    UsdGlobeAnchor& operator=(UsdGlobeAnchor&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] bool getDetectTransformChanges() const;
@@ -60,6 +61,7 @@ class OmniGlobeAnchor {
     void savePrimLocalTransform();
 
     Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
     std::unique_ptr<CesiumGeospatial::GlobeAnchor> _pAnchor;
 

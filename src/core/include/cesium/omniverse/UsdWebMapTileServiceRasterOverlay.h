@@ -1,6 +1,7 @@
 #pragma once
 
-#include "cesium/omniverse/OmniRasterOverlay.h"
+#include "cesium/omniverse/UsdManager.h"
+#include "cesium/omniverse/UsdRasterOverlay.h"
 
 #include <CesiumRasterOverlays/WebMapTileServiceRasterOverlay.h>
 #include <CesiumUtility/IntrusivePointer.h>
@@ -9,16 +10,15 @@
 
 namespace cesium::omniverse {
 
-class OmniWebMapTileServiceRasterOverlay final : public OmniRasterOverlay {
+class UsdWebMapTileServiceRasterOverlay final : public UsdRasterOverlay {
   public:
-    OmniWebMapTileServiceRasterOverlay(Context* pContext, const pxr::SdfPath& path);
-    ~OmniWebMapTileServiceRasterOverlay() override = default;
-    OmniWebMapTileServiceRasterOverlay(const OmniWebMapTileServiceRasterOverlay&) = delete;
-    OmniWebMapTileServiceRasterOverlay& operator=(const OmniWebMapTileServiceRasterOverlay&) = delete;
-    OmniWebMapTileServiceRasterOverlay(OmniWebMapTileServiceRasterOverlay&&) noexcept = default;
-    OmniWebMapTileServiceRasterOverlay& operator=(OmniWebMapTileServiceRasterOverlay&&) noexcept = default;
+    UsdWebMapTileServiceRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~UsdWebMapTileServiceRasterOverlay() override = default;
+    UsdWebMapTileServiceRasterOverlay(const UsdWebMapTileServiceRasterOverlay&) = delete;
+    UsdWebMapTileServiceRasterOverlay& operator=(const UsdWebMapTileServiceRasterOverlay&) = delete;
+    UsdWebMapTileServiceRasterOverlay(UsdWebMapTileServiceRasterOverlay&&) noexcept = default;
+    UsdWebMapTileServiceRasterOverlay& operator=(UsdWebMapTileServiceRasterOverlay&&) noexcept = default;
 
-    [[nodiscard]] CesiumRasterOverlays::RasterOverlay* getRasterOverlay() const override;
     [[nodiscard]] std::string getUrl() const;
     [[nodiscard]] std::string getLayer() const;
     [[nodiscard]] std::string getTileMatrixSetId() const;
@@ -38,11 +38,5 @@ class OmniWebMapTileServiceRasterOverlay final : public OmniRasterOverlay {
     [[nodiscard]] std::vector<std::string> getTileMatrixSetLabels() const;
     [[nodiscard]] int getRootTilesX() const;
     [[nodiscard]] int getRootTilesY() const;
-
-    void reload() override;
-
-  private:
-    CesiumUtility::IntrusivePointer<CesiumRasterOverlays::WebMapTileServiceRasterOverlay>
-        _pWebMapTileServiceRasterOverlay;
 };
 } // namespace cesium::omniverse

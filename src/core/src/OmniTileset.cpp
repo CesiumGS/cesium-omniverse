@@ -1,19 +1,18 @@
-#include "cesium/omniverse/OmniTileset.h"
-
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/OmniCartographicPolygon.h"
-#include "cesium/omniverse/OmniGeoreference.h"
-#include "cesium/omniverse/OmniGlobeAnchor.h"
-#include "cesium/omniverse/OmniIonServer.h"
-#include "cesium/omniverse/OmniPolygonRasterOverlay.h"
-#include "cesium/omniverse/OmniRasterOverlay.h"
 #include "cesium/omniverse/SubsystemPrepareRendererResources.h"
 #include "cesium/omniverse/TilesetStatistics.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdCartographicPolygon.h"
+#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/UsdGlobeAnchor.h"
+#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/UsdPolygonRasterOverlay.h"
+#include "cesium/omniverse/UsdRasterOverlay.h"
+#include "cesium/omniverse/UsdTileset.h"
 #include "cesium/omniverse/UsdUtil.h"
 #include "cesium/omniverse/Viewport.h"
 
@@ -46,26 +45,26 @@
 
 namespace cesium::omniverse {
 
-OmniTileset::OmniTileset(Context* pContext, const pxr::SdfPath& path, int64_t tilesetId)
-    : _pContext(pContext)
+UsdTileset::UsdTileset(UsdManager* pUsdManager, const pxr::SdfPath& path, int64_t tilesetId)
+    : _pUsdManager(pUsdManager)
     , _path(path)
     , _tilesetId(tilesetId) {
     reload();
 }
 
-OmniTileset::~OmniTileset() {
+UsdTileset::~UsdTileset() {
     destroyNativeTileset();
 }
 
-const pxr::SdfPath& OmniTileset::getPath() const {
+const pxr::SdfPath& UsdTileset::getPath() const {
     return _path;
 }
 
-int64_t OmniTileset::getTilesetId() const {
+int64_t UsdTileset::getTilesetId() const {
     return _tilesetId;
 }
 
-TilesetStatistics OmniTileset::getStatistics() const {
+TilesetStatistics UsdTileset::getStatistics() const {
     TilesetStatistics statistics;
 
     statistics.tilesetCachedBytes = static_cast<uint64_t>(_pTileset->getTotalDataBytes());
@@ -84,13 +83,13 @@ TilesetStatistics OmniTileset::getStatistics() const {
     return statistics;
 }
 
-const CesiumGeospatial::Ellipsoid& OmniTileset::getEllipsoid() const {
+const CesiumGeospatial::Ellipsoid& UsdTileset::getEllipsoid() const {
     const auto georeferencePath = getResolvedGeoreferencePath();
     if (georeferencePath.IsEmpty()) {
         return CesiumGeospatial::Ellipsoid::WGS84;
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(georeferencePath);
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(georeferencePath);
     if (!pGeoreference) {
         return CesiumGeospatial::Ellipsoid::WGS84;
     }
@@ -98,7 +97,7 @@ const CesiumGeospatial::Ellipsoid& OmniTileset::getEllipsoid() const {
     return pGeoreference->getEllipsoid();
 }
 
-TilesetSourceType OmniTileset::getSourceType() const {
+TilesetSourceType UsdTileset::getSourceType() const {
     const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return TilesetSourceType::ION;
@@ -114,7 +113,7 @@ TilesetSourceType OmniTileset::getSourceType() const {
     return TilesetSourceType::ION;
 }
 
-std::string OmniTileset::getUrl() const {
+std::string UsdTileset::getUrl() const {
     const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return "";
@@ -126,7 +125,7 @@ std::string OmniTileset::getUrl() const {
     return url;
 }
 
-int64_t OmniTileset::getIonAssetId() const {
+int64_t UsdTileset::getIonAssetId() const {
     const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 0;
@@ -138,8 +137,8 @@ int64_t OmniTileset::getIonAssetId() const {
     return ionAssetId;
 }
 
-CesiumIonClient::Token OmniTileset::getIonAccessToken() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+CesiumIonClient::Token UsdTileset::getIonAccessToken() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return {};
     }
@@ -159,7 +158,7 @@ CesiumIonClient::Token OmniTileset::getIonAccessToken() const {
         return {};
     }
 
-    const auto pIonServer = _pContext->getAssetRegistry().getIonServer(ionServerPath);
+    const auto pIonServer = _pUsdManager->getAssetRegistry().getIonServer(ionServerPath);
 
     if (!pIonServer) {
         return {};
@@ -168,14 +167,14 @@ CesiumIonClient::Token OmniTileset::getIonAccessToken() const {
     return pIonServer->getToken();
 }
 
-std::string OmniTileset::getIonApiUrl() const {
+std::string UsdTileset::getIonApiUrl() const {
     const auto ionServerPath = getResolvedIonServerPath();
 
     if (ionServerPath.IsEmpty()) {
         return {};
     }
 
-    const auto pIonServer = _pContext->getAssetRegistry().getIonServer(ionServerPath);
+    const auto pIonServer = _pUsdManager->getAssetRegistry().getIonServer(ionServerPath);
 
     if (!pIonServer) {
         return {};
@@ -184,8 +183,8 @@ std::string OmniTileset::getIonApiUrl() const {
     return pIonServer->getIonServerApiUrl();
 }
 
-pxr::SdfPath OmniTileset::getResolvedIonServerPath() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+pxr::SdfPath UsdTileset::getResolvedIonServerPath() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return {};
     }
@@ -198,7 +197,7 @@ pxr::SdfPath OmniTileset::getResolvedIonServerPath() const {
     }
 
     // Fall back to using the first ion server if there's no explicit binding
-    const auto pIonServer = _pContext->getAssetRegistry().getFirstIonServer();
+    const auto pIonServer = _pUsdManager->getAssetRegistry().getFirstIonServer();
     if (pIonServer) {
         return pIonServer->getPath();
     }
@@ -206,8 +205,8 @@ pxr::SdfPath OmniTileset::getResolvedIonServerPath() const {
     return {};
 }
 
-double OmniTileset::getMaximumScreenSpaceError() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+double UsdTileset::getMaximumScreenSpaceError() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 16.0;
     }
@@ -218,8 +217,8 @@ double OmniTileset::getMaximumScreenSpaceError() const {
     return static_cast<double>(maximumScreenSpaceError);
 }
 
-bool OmniTileset::getPreloadAncestors() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getPreloadAncestors() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return true;
     }
@@ -230,8 +229,8 @@ bool OmniTileset::getPreloadAncestors() const {
     return preloadAncestors;
 }
 
-bool OmniTileset::getPreloadSiblings() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getPreloadSiblings() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return true;
     }
@@ -242,8 +241,8 @@ bool OmniTileset::getPreloadSiblings() const {
     return preloadSiblings;
 }
 
-bool OmniTileset::getForbidHoles() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getForbidHoles() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return false;
     }
@@ -254,8 +253,8 @@ bool OmniTileset::getForbidHoles() const {
     return forbidHoles;
 }
 
-uint32_t OmniTileset::getMaximumSimultaneousTileLoads() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+uint32_t UsdTileset::getMaximumSimultaneousTileLoads() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 20;
     }
@@ -266,8 +265,8 @@ uint32_t OmniTileset::getMaximumSimultaneousTileLoads() const {
     return maximumSimultaneousTileLoads;
 }
 
-uint64_t OmniTileset::getMaximumCachedBytes() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+uint64_t UsdTileset::getMaximumCachedBytes() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 536870912;
     }
@@ -278,8 +277,8 @@ uint64_t OmniTileset::getMaximumCachedBytes() const {
     return maximumCachedBytes;
 }
 
-uint32_t OmniTileset::getLoadingDescendantLimit() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+uint32_t UsdTileset::getLoadingDescendantLimit() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 20;
     }
@@ -290,8 +289,8 @@ uint32_t OmniTileset::getLoadingDescendantLimit() const {
     return loadingDescendantLimit;
 }
 
-bool OmniTileset::getEnableFrustumCulling() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getEnableFrustumCulling() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return true;
     }
@@ -302,8 +301,8 @@ bool OmniTileset::getEnableFrustumCulling() const {
     return enableFrustumCulling;
 }
 
-bool OmniTileset::getEnableFogCulling() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getEnableFogCulling() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return true;
     }
@@ -314,8 +313,8 @@ bool OmniTileset::getEnableFogCulling() const {
     return enableFogCulling;
 }
 
-bool OmniTileset::getEnforceCulledScreenSpaceError() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getEnforceCulledScreenSpaceError() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return true;
     }
@@ -326,8 +325,8 @@ bool OmniTileset::getEnforceCulledScreenSpaceError() const {
     return enforceCulledScreenSpaceError;
 }
 
-double OmniTileset::getMainThreadLoadingTimeLimit() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+double UsdTileset::getMainThreadLoadingTimeLimit() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 0.0;
     }
@@ -338,8 +337,8 @@ double OmniTileset::getMainThreadLoadingTimeLimit() const {
     return static_cast<double>(mainThreadLoadingTimeLimit);
 }
 
-double OmniTileset::getCulledScreenSpaceError() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+double UsdTileset::getCulledScreenSpaceError() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 64.0;
     }
@@ -350,8 +349,8 @@ double OmniTileset::getCulledScreenSpaceError() const {
     return static_cast<double>(culledScreenSpaceError);
 }
 
-bool OmniTileset::getSuspendUpdate() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getSuspendUpdate() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return false;
     }
@@ -362,8 +361,8 @@ bool OmniTileset::getSuspendUpdate() const {
     return suspendUpdate;
 }
 
-bool OmniTileset::getSmoothNormals() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getSmoothNormals() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return false;
     }
@@ -374,8 +373,8 @@ bool OmniTileset::getSmoothNormals() const {
     return smoothNormals;
 }
 
-bool OmniTileset::getShowCreditsOnScreen() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+bool UsdTileset::getShowCreditsOnScreen() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return false;
     }
@@ -386,16 +385,16 @@ bool OmniTileset::getShowCreditsOnScreen() const {
     return showCreditsOnScreen;
 }
 
-pxr::SdfPath OmniTileset::getResolvedGeoreferencePath() const {
-    const auto pGlobeAnchor = _pContext->getAssetRegistry().getGlobeAnchor(_path);
+pxr::SdfPath UsdTileset::getResolvedGeoreferencePath() const {
+    const auto pGlobeAnchor = _pUsdManager->getAssetRegistry().getGlobeAnchor(_path);
     if (pGlobeAnchor) {
-        // The georeference math has already happened in OmniGlobeAnchor, so this prevents it from happening again.
+        // The georeference math has already happened in UsdGlobeAnchor, so this prevents it from happening again.
         // By returning an empty path any ecefTo or toEcef conversions are really conversions to and from tile world
         // space, which for non-georeferenced tilesets is some local coordinate system.
         return {};
     }
 
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return {};
     }
@@ -408,7 +407,7 @@ pxr::SdfPath OmniTileset::getResolvedGeoreferencePath() const {
     }
 
     // Fall back to using the first georeference if there's no explicit binding
-    const auto pGeoreference = _pContext->getAssetRegistry().getFirstGeoreference();
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getFirstGeoreference();
     if (pGeoreference) {
         return pGeoreference->getPath();
     }
@@ -416,8 +415,8 @@ pxr::SdfPath OmniTileset::getResolvedGeoreferencePath() const {
     return {};
 }
 
-pxr::SdfPath OmniTileset::getMaterialPath() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+pxr::SdfPath UsdTileset::getMaterialPath() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     const auto materialBindingApi = pxr::UsdShadeMaterialBindingAPI(cesiumTileset);
     if (!UsdUtil::isSchemaValid(materialBindingApi)) {
         return {};
@@ -429,8 +428,8 @@ pxr::SdfPath OmniTileset::getMaterialPath() const {
     return materialPath;
 }
 
-glm::dvec3 OmniTileset::getDisplayColor() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+glm::dvec3 UsdTileset::getDisplayColor() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return {1.0, 1.0, 1.0};
     }
@@ -450,8 +449,8 @@ glm::dvec3 OmniTileset::getDisplayColor() const {
     };
 }
 
-double OmniTileset::getDisplayOpacity() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+double UsdTileset::getDisplayOpacity() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 1.0;
     }
@@ -466,8 +465,8 @@ double OmniTileset::getDisplayOpacity() const {
     return static_cast<double>(displayOpacityArray[0]);
 }
 
-std::vector<pxr::SdfPath> OmniTileset::getRasterOverlayPaths() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+std::vector<pxr::SdfPath> UsdTileset::getRasterOverlayPaths() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return {};
     }
@@ -478,8 +477,8 @@ std::vector<pxr::SdfPath> OmniTileset::getRasterOverlayPaths() const {
     return targets;
 }
 
-double OmniTileset::getPointSize() const {
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
+double UsdTileset::getPointSize() const {
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileset)) {
         return 1.0;
     }
@@ -490,132 +489,7 @@ double OmniTileset::getPointSize() const {
     return static_cast<double>(pointSize);
 }
 
-void OmniTileset::updateTilesetOptions() {
-    auto& options = _pTileset->getOptions();
-    options.maximumScreenSpaceError = getMaximumScreenSpaceError();
-    options.preloadAncestors = getPreloadAncestors();
-    options.preloadSiblings = getPreloadSiblings();
-    options.forbidHoles = getForbidHoles();
-    options.maximumSimultaneousTileLoads = getMaximumSimultaneousTileLoads();
-    options.maximumCachedBytes = static_cast<int64_t>(getMaximumCachedBytes());
-    options.loadingDescendantLimit = getLoadingDescendantLimit();
-    options.enableFrustumCulling = getEnableFrustumCulling();
-    options.enableFogCulling = getEnableFogCulling();
-    options.enforceCulledScreenSpaceError = getEnforceCulledScreenSpaceError();
-    options.culledScreenSpaceError = getCulledScreenSpaceError();
-    options.mainThreadLoadingTimeLimit = getMainThreadLoadingTimeLimit();
-    options.showCreditsOnScreen = getShowCreditsOnScreen();
-}
-
-void OmniTileset::reload() {
-    destroyNativeTileset();
-
-    _pPrepareRendererResources = _pContext->getSubsystem().createPrepareRendererResources(_pContext, this);
-    const auto externals = Cesium3DTilesSelection::TilesetExternals{
-        _pContext->getAssetAccessor(),
-        _pPrepareRendererResources,
-        _pContext->getAsyncSystem(),
-        _pContext->getCreditSystem(),
-        _pContext->getLogger()};
-
-    const auto sourceType = getSourceType();
-    const auto url = getUrl();
-    const auto tilesetPath = getPath();
-    const auto ionAssetId = getIonAssetId();
-    const auto ionAccessToken = getIonAccessToken();
-    const auto ionApiUrl = getIonApiUrl();
-    const auto name = UsdUtil::getName(_pContext->getUsdStage(), _path);
-
-    Cesium3DTilesSelection::TilesetOptions options;
-
-    options.maximumScreenSpaceError = static_cast<double>(getMaximumScreenSpaceError());
-    options.preloadAncestors = getPreloadAncestors();
-    options.preloadSiblings = getPreloadSiblings();
-    options.forbidHoles = getForbidHoles();
-    options.maximumSimultaneousTileLoads = getMaximumSimultaneousTileLoads();
-    options.maximumCachedBytes = static_cast<int64_t>(getMaximumCachedBytes());
-    options.loadingDescendantLimit = getLoadingDescendantLimit();
-    options.enableFrustumCulling = getEnableFrustumCulling();
-    options.enableFogCulling = getEnableFogCulling();
-    options.enforceCulledScreenSpaceError = getEnforceCulledScreenSpaceError();
-    options.culledScreenSpaceError = getCulledScreenSpaceError();
-    options.mainThreadLoadingTimeLimit = getMainThreadLoadingTimeLimit();
-    options.showCreditsOnScreen = getShowCreditsOnScreen();
-    options.ellipsoid = getEllipsoid();
-
-    options.loadErrorCallback =
-        [this, tilesetPath, ionAssetId, name](const Cesium3DTilesSelection::TilesetLoadFailureDetails& error) {
-            // Check for a 401 connecting to Cesium ion, which means the token is invalid
-            // (or perhaps the asset ID is). Also check for a 404, because ion returns 404
-            // when the token is valid but not authorized for the asset.
-            if (error.type == Cesium3DTilesSelection::TilesetLoadType::CesiumIon &&
-                (error.statusCode == 401 || error.statusCode == 404)) {
-                _pContext->getSubsystem().getBroadcast().showTroubleshooter(
-                    tilesetPath, ionAssetId, name, 0, "", error.message);
-            }
-
-            _pContext->getLogger()->error(error.message);
-        };
-
-    options.contentOptions.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
-
-    const auto rasterOverlayPaths = getRasterOverlayPaths();
-    for (const auto& rasterOverlayPath : rasterOverlayPaths) {
-        const auto pPolygonRasterOverlay = _pContext->getAssetRegistry().getPolygonRasterOverlay(rasterOverlayPath);
-        if (pPolygonRasterOverlay) {
-            const auto pExcluder = pPolygonRasterOverlay->getExcluder();
-            if (pExcluder) {
-                options.excluders.push_back(pExcluder);
-            }
-        }
-    }
-
-    _pViewUpdateResult = nullptr;
-    _extentSet = false;
-    _activeLoading = false;
-
-    switch (sourceType) {
-        case TilesetSourceType::ION:
-            if (ionAssetId <= 0 || ionApiUrl.empty()) {
-                _pTileset = std::make_unique<Cesium3DTilesSelection::Tileset>(externals, 0, "", options);
-            } else {
-                _pTileset = std::make_unique<Cesium3DTilesSelection::Tileset>(
-                    externals, ionAssetId, ionAccessToken.token, options, ionApiUrl);
-            }
-            break;
-        case TilesetSourceType::URL:
-            _pTileset = std::make_unique<Cesium3DTilesSelection::Tileset>(externals, url, options);
-            break;
-    }
-
-    const auto boundRasterOverlayPaths = getRasterOverlayPaths();
-
-    for (const auto& boundRasterOverlayPath : boundRasterOverlayPaths) {
-        const auto pOmniRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(boundRasterOverlayPath);
-        if (pOmniRasterOverlay) {
-            pOmniRasterOverlay->reload();
-            addRasterOverlayIfExists(pOmniRasterOverlay);
-        }
-    }
-}
-
-pxr::SdfPath OmniTileset::getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay) {
-    const auto rasterOverlayPaths = getRasterOverlayPaths();
-
-    for (const auto& rasterOverlayPath : rasterOverlayPaths) {
-        const auto pRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(rasterOverlayPath);
-        if (pRasterOverlay) {
-            const auto pNativeRasterOverlay = pRasterOverlay->getRasterOverlay();
-            if (pNativeRasterOverlay == &rasterOverlay) {
-                return rasterOverlayPath;
-            }
-        }
-    }
-
-    return {};
-}
-
-void OmniTileset::updateRasterOverlayAlpha(const pxr::SdfPath& rasterOverlayPath) {
+void UsdTileset::updateRasterOverlayAlpha(const pxr::SdfPath& rasterOverlayPath) {
     const auto rasterOverlayPaths = getRasterOverlayPaths();
     const auto rasterOverlayIndex = CppUtil::indexOf(rasterOverlayPaths, rasterOverlayPath);
 
@@ -634,18 +508,18 @@ void OmniTileset::updateRasterOverlayAlpha(const pxr::SdfPath& rasterOverlayPath
     _pContext->getSubsystem().updateRasterOverlayAlpha(*_pTileset.get(), rasterOverlayIndex, alpha);
 }
 
-void OmniTileset::updateDisplayColorAndOpacity() {
+void UsdTileset::updateDisplayColorAndOpacity() {
     const auto displayColor = getDisplayColor();
     const auto displayOpacity = getDisplayOpacity();
 
     _pContext->getSubsystem().updateDisplayColorAndOpacity(*_pTileset.get(), displayColor, displayOpacity);
 }
 
-void OmniTileset::updateShaderInput(const pxr::SdfPath& shaderPath, const pxr::TfToken& attributeName) {
+void UsdTileset::updateShaderInput(const pxr::SdfPath& shaderPath, const pxr::TfToken& attributeName) {
     _pContext->getSubsystem().updateShaderInput(*_pTileset.get(), shaderPath, attributeName);
 }
 
-void OmniTileset::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
+void UsdTileset::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     if (!UsdUtil::primExists(_pContext->getUsdStage(), _path)) {
         // TfNotice can be slow, and sometimes we get a frame or two before we actually get a chance to react on it.
         // This guard prevents us from crashing if the prim no longer exists.
@@ -662,7 +536,7 @@ void OmniTileset::onUpdateFrame(const std::span<const Viewport>& viewports, bool
     updateLoadStatus();
 }
 
-void OmniTileset::updateTransform() {
+void UsdTileset::updateTransform() {
     // computeEcefToPrimWorldTransform is a slightly expensive operation to do every frame but it is simple
     // and exhaustive; it reacts to USD scene graph changes, up-axis changes, meters-per-unit changes, and georeference
     // origin changes without us needing to subscribe to any events.
@@ -682,7 +556,7 @@ void OmniTileset::updateTransform() {
     }
 }
 
-void OmniTileset::updateView(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
+void UsdTileset::updateView(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     const auto visible = UsdUtil::isPrimVisible(_pContext->getUsdStage(), _path);
 
     if (visible && !getSuspendUpdate()) {
@@ -736,7 +610,7 @@ void OmniTileset::updateView(const std::span<const Viewport>& viewports, bool wa
     }
 }
 
-bool OmniTileset::updateExtent() {
+bool UsdTileset::updateExtent() {
     const auto pRootTile = _pTileset->getRootTile();
     if (!pRootTile) {
         return false;
@@ -767,7 +641,7 @@ bool OmniTileset::updateExtent() {
     return true;
 }
 
-void OmniTileset::updateLoadStatus() {
+void UsdTileset::updateLoadStatus() {
     const auto loadProgress = _pTileset->computeLoadProgress();
 
     if (loadProgress < 100.0f) {
@@ -778,7 +652,7 @@ void OmniTileset::updateLoadStatus() {
     }
 }
 
-void OmniTileset::destroyNativeTileset() {
+void UsdTileset::destroyNativeTileset() {
     if (_pTileset) {
         // Remove raster overlays before the native tileset is destroyed
         // See comment above _pLoadedTiles in RasterOverlayCollection.h
@@ -795,8 +669,8 @@ void OmniTileset::destroyNativeTileset() {
     _pPrepareRendererResources = nullptr;
 }
 
-void OmniTileset::addRasterOverlayIfExists(const OmniRasterOverlay* pOmniRasterOverlay) {
-    const auto pNativeRasterOverlay = pOmniRasterOverlay->getRasterOverlay();
+void UsdTileset::addRasterOverlayIfExists(const UsdRasterOverlay* pUsdRasterOverlay) {
+    const auto pNativeRasterOverlay = pUsdRasterOverlay->getRasterOverlay();
     if (pNativeRasterOverlay) {
         _pTileset->getOverlays().add(pNativeRasterOverlay);
     }

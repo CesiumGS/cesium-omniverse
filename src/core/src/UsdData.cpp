@@ -1,6 +1,6 @@
-#include "cesium/omniverse/OmniData.h"
+#include "cesium/omniverse/UsdData.h"
 
-#include "cesium/omniverse/Context.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #ifdef CESIUM_OMNI_MSVC
@@ -16,16 +16,16 @@
 
 namespace cesium::omniverse {
 
-OmniData::OmniData(Context* pContext, const pxr::SdfPath& path)
-    : _pContext(pContext)
+UsdData::UsdData(UsdManager* pUsdManager, const pxr::SdfPath& path)
+    : _pUsdManager(pUsdManager)
     , _path(path) {}
 
-const pxr::SdfPath& OmniData::getPath() const {
+const pxr::SdfPath& UsdData::getPath() const {
     return _path;
 }
 
-pxr::SdfPath OmniData::getSelectedIonServerPath() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+pxr::SdfPath UsdData::getSelectedIonServerPath() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return {};
     }
@@ -40,8 +40,8 @@ pxr::SdfPath OmniData::getSelectedIonServerPath() const {
     return targets.front();
 }
 
-bool OmniData::getDebugDisableMaterials() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugDisableMaterials() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }
@@ -52,8 +52,8 @@ bool OmniData::getDebugDisableMaterials() const {
     return disableMaterials;
 }
 
-bool OmniData::getDebugDisableTextures() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugDisableTextures() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }
@@ -64,8 +64,8 @@ bool OmniData::getDebugDisableTextures() const {
     return disableTextures;
 }
 
-bool OmniData::getDebugDisableGeometryPool() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugDisableGeometryPool() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }
@@ -76,8 +76,8 @@ bool OmniData::getDebugDisableGeometryPool() const {
     return disableGeometryPool;
 }
 
-bool OmniData::getDebugDisableMaterialPool() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugDisableMaterialPool() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }
@@ -88,8 +88,8 @@ bool OmniData::getDebugDisableMaterialPool() const {
     return disableMaterialPool;
 }
 
-bool OmniData::getDebugDisableTexturePool() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugDisableTexturePool() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }
@@ -100,8 +100,8 @@ bool OmniData::getDebugDisableTexturePool() const {
     return disableTexturePool;
 }
 
-uint64_t OmniData::getDebugGeometryPoolInitialCapacity() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+uint64_t UsdData::getDebugGeometryPoolInitialCapacity() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return 2048;
     }
@@ -112,8 +112,8 @@ uint64_t OmniData::getDebugGeometryPoolInitialCapacity() const {
     return geometryPoolInitialCapacity;
 }
 
-uint64_t OmniData::getDebugMaterialPoolInitialCapacity() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+uint64_t UsdData::getDebugMaterialPoolInitialCapacity() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return 2048;
     }
@@ -124,8 +124,8 @@ uint64_t OmniData::getDebugMaterialPoolInitialCapacity() const {
     return materialPoolInitialCapacity;
 }
 
-uint64_t OmniData::getDebugTexturePoolInitialCapacity() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+uint64_t UsdData::getDebugTexturePoolInitialCapacity() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return 2048;
     }
@@ -136,8 +136,8 @@ uint64_t OmniData::getDebugTexturePoolInitialCapacity() const {
     return texturePoolInitialCapacity;
 }
 
-bool OmniData::getDebugRandomColors() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugRandomColors() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }
@@ -148,8 +148,8 @@ bool OmniData::getDebugRandomColors() const {
     return debugRandomColors;
 }
 
-bool OmniData::getDebugDisableGeoreferencing() const {
-    const auto cesiumData = UsdUtil::getCesiumData(_pContext->getUsdStage(), _path);
+bool UsdData::getDebugDisableGeoreferencing() const {
+    const auto cesiumData = UsdUtil::getCesiumData(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumData)) {
         return false;
     }

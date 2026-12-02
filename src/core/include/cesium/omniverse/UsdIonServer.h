@@ -17,16 +17,16 @@ struct Token;
 namespace cesium::omniverse {
 
 class CesiumIonSession;
-class Context;
+class UsdManager;
 
-class OmniIonServer {
+class UsdIonServer {
   public:
-    OmniIonServer(Context* pContext, const pxr::SdfPath& path);
-    ~OmniIonServer() = default;
-    OmniIonServer(const OmniIonServer&) = delete;
-    OmniIonServer& operator=(const OmniIonServer&) = delete;
-    OmniIonServer(OmniIonServer&&) noexcept = default;
-    OmniIonServer& operator=(OmniIonServer&&) noexcept = default;
+    UsdIonServer(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~UsdIonServer() = default;
+    UsdIonServer(const UsdIonServer&) = delete;
+    UsdIonServer& operator=(const UsdIonServer&) = delete;
+    UsdIonServer(UsdIonServer&&) noexcept = default;
+    UsdIonServer& operator=(UsdIonServer&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] std::string getIonServerUrl() const;
@@ -36,10 +36,8 @@ class OmniIonServer {
 
     void setToken(const CesiumIonClient::Token& token);
 
-    [[nodiscard]] std::shared_ptr<CesiumIonSession> getSession() const;
-
   private:
-    Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
 };
 } // namespace cesium::omniverse

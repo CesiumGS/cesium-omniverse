@@ -21,16 +21,16 @@ class LocalHorizontalCoordinateSystem;
 
 namespace cesium::omniverse {
 
-class Context;
+class UsdManager;
 
-class OmniGeoreference {
+class UsdGeoreference {
   public:
-    OmniGeoreference(Context* pContext, const pxr::SdfPath& path);
-    ~OmniGeoreference() = default;
-    OmniGeoreference(const OmniGeoreference&) = delete;
-    OmniGeoreference& operator=(const OmniGeoreference&) = delete;
-    OmniGeoreference(OmniGeoreference&&) noexcept = default;
-    OmniGeoreference& operator=(OmniGeoreference&&) noexcept = default;
+    UsdGeoreference(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~UsdGeoreference() = default;
+    UsdGeoreference(const UsdGeoreference&) = delete;
+    UsdGeoreference& operator=(const UsdGeoreference&) = delete;
+    UsdGeoreference(UsdGeoreference&&) noexcept = default;
+    UsdGeoreference& operator=(UsdGeoreference&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] CesiumGeospatial::Cartographic getOrigin() const;
@@ -40,8 +40,7 @@ class OmniGeoreference {
     void update();
 
   private:
-    Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
-    CesiumGeospatial::Ellipsoid _ellipsoid;
 };
 } // namespace cesium::omniverse

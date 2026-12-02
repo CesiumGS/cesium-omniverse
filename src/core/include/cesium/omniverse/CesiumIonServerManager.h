@@ -25,7 +25,7 @@ namespace cesium::omniverse {
 
 class CesiumIonSession;
 class Context;
-class OmniIonServer;
+class UsdIonServer;
 
 class CesiumIonServerManager {
   public:
@@ -39,7 +39,7 @@ class CesiumIonServerManager {
     void onUpdateFrame();
     void setProjectDefaultToken(const CesiumIonClient::Token& token);
     void connectToIon();
-    [[nodiscard]] OmniIonServer* getCurrentIonServer() const;
+    [[nodiscard]] UsdIonServer* getCurrentIonServer() const;
     [[nodiscard]] std::shared_ptr<CesiumIonSession> getCurrentIonSession() const;
     [[nodiscard]] std::optional<CesiumIonClient::Token> getDefaultToken() const;
     [[nodiscard]] SetDefaultTokenResult getSetDefaultTokenResult() const;

@@ -1,44 +1,39 @@
-#include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
 
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
-#include "cesium/omniverse/OmniCartographicPolygon.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniEllipsoid.h"
-#include "cesium/omniverse/OmniGeoreference.h"
-#include "cesium/omniverse/OmniGlobeAnchor.h"
-#include "cesium/omniverse/OmniIonRasterOverlay.h"
-#include "cesium/omniverse/OmniIonServer.h"
-#include "cesium/omniverse/OmniPolygonRasterOverlay.h"
-#include "cesium/omniverse/OmniTileMapServiceRasterOverlay.h"
-#include "cesium/omniverse/OmniTileset.h"
-#include "cesium/omniverse/OmniWebMapServiceRasterOverlay.h"
-#include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdCartographicPolygon.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdEllipsoid.h"
+#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/UsdGlobeAnchor.h"
+#include "cesium/omniverse/UsdIonRasterOverlay.h"
+#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/UsdPolygonRasterOverlay.h"
+#include "cesium/omniverse/UsdTileMapServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdTileset.h"
 #include "cesium/omniverse/UsdUtil.h"
+#include "cesium/omniverse/UsdWebMapServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdWebMapTileServiceRasterOverlay.h"
 #include "cesium/omniverse/Viewport.h"
 
 namespace cesium::omniverse {
 
-AssetRegistry::AssetRegistry(Context* pContext)
-    : _pContext(pContext) {}
+UsdAssetRegistry::UsdAssetRegistry(Context* pContext, UsdManager* pUsdManager)
+    : _pContext(pContext)
+    , _pUsdManager(pUsdManager) {}
 
-AssetRegistry::~AssetRegistry() = default;
+UsdAssetRegistry::~UsdAssetRegistry() = default;
 
-void AssetRegistry::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
-    for (const auto& pTileset : _tilesets) {
-        pTileset->onUpdateFrame(viewports, waitForLoadingTiles);
-    }
+UsdData& UsdAssetRegistry::addData(const pxr::SdfPath& path) {
+    return *_datas.insert(_datas.end(), std::make_unique<UsdData>(_pUsdManager, path))->get();
 }
 
-OmniData& AssetRegistry::addData(const pxr::SdfPath& path) {
-    return *_datas.insert(_datas.end(), std::make_unique<OmniData>(_pContext, path))->get();
-}
-
-void AssetRegistry::removeData(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeData(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_datas, [&path](const auto& pData) { return pData->getPath() == path; });
 }
 
-OmniData* AssetRegistry::getData(const pxr::SdfPath& path) const {
+UsdData* UsdAssetRegistry::getData(const pxr::SdfPath& path) const {
     for (const auto& pData : _datas) {
         if (pData->getPath() == path) {
             return pData.get();
@@ -48,7 +43,7 @@ OmniData* AssetRegistry::getData(const pxr::SdfPath& path) const {
     return nullptr;
 }
 
-OmniData* AssetRegistry::getFirstData() const {
+UsdData* UsdAssetRegistry::getFirstData() const {
     if (_datas.empty()) {
         return nullptr;
     }
@@ -56,15 +51,15 @@ OmniData* AssetRegistry::getFirstData() const {
     return _datas.front().get();
 }
 
-OmniEllipsoid& AssetRegistry::addEllipsoid(const pxr::SdfPath& path) {
-    return *_ellipsoids.insert(_ellipsoids.end(), std::make_unique<OmniEllipsoid>(_pContext, path))->get();
+UsdEllipsoid& UsdAssetRegistry::addEllipsoid(const pxr::SdfPath& path) {
+    return *_ellipsoids.insert(_ellipsoids.end(), std::make_unique<UsdEllipsoid>(_pUsdManager, path))->get();
 }
 
-void AssetRegistry::removeEllipsoid(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeEllipsoid(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_ellipsoids, [&path](const auto& pEllipsoid) { return pEllipsoid->getPath() == path; });
 }
 
-OmniEllipsoid* AssetRegistry::getEllipsoid(const pxr::SdfPath& path) const {
+UsdEllipsoid* UsdAssetRegistry::getEllipsoid(const pxr::SdfPath& path) const {
     for (const auto& pEllipsoid : _ellipsoids) {
         if (pEllipsoid->getPath() == path) {
             return pEllipsoid.get();
@@ -74,19 +69,19 @@ OmniEllipsoid* AssetRegistry::getEllipsoid(const pxr::SdfPath& path) const {
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniEllipsoid>>& AssetRegistry::getEllipsoids() const {
+const std::vector<std::unique_ptr<UsdEllipsoid>>& UsdAssetRegistry::getEllipsoids() const {
     return _ellipsoids;
 }
 
-OmniTileset& AssetRegistry::addTileset(const pxr::SdfPath& path) {
-    return *_tilesets.insert(_tilesets.end(), std::make_unique<OmniTileset>(_pContext, path, _tilesetId++))->get();
+UsdTileset& UsdAssetRegistry::addTileset(const pxr::SdfPath& path) {
+    return *_tilesets.insert(_tilesets.end(), std::make_unique<UsdTileset>(_pUsdManager, path))->get();
 }
 
-void AssetRegistry::removeTileset(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeTileset(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_tilesets, [&path](const auto& pTileset) { return pTileset->getPath() == path; });
 }
 
-OmniTileset* AssetRegistry::getTileset(const pxr::SdfPath& path) const {
+UsdTileset* UsdAssetRegistry::getTileset(const pxr::SdfPath& path) const {
     for (const auto& pTileset : _tilesets) {
         if (pTileset->getPath() == path) {
             return pTileset.get();
@@ -96,22 +91,22 @@ OmniTileset* AssetRegistry::getTileset(const pxr::SdfPath& path) const {
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniTileset>>& AssetRegistry::getTilesets() const {
+const std::vector<std::unique_ptr<UsdTileset>>& UsdAssetRegistry::getTilesets() const {
     return _tilesets;
 }
 
-OmniIonRasterOverlay& AssetRegistry::addIonRasterOverlay(const pxr::SdfPath& path) {
+UsdIonRasterOverlay& UsdAssetRegistry::addIonRasterOverlay(const pxr::SdfPath& path) {
     return *_ionRasterOverlays
-                .insert(_ionRasterOverlays.end(), std::make_unique<OmniIonRasterOverlay>(_pContext, path))
+                .insert(_ionRasterOverlays.end(), std::make_unique<UsdIonRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
-void AssetRegistry::removeIonRasterOverlay(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeIonRasterOverlay(const pxr::SdfPath& path) {
     CppUtil::eraseIf(
         _ionRasterOverlays, [&path](const auto& pIonRasterOverlay) { return pIonRasterOverlay->getPath() == path; });
 }
 
-OmniIonRasterOverlay* AssetRegistry::getIonRasterOverlay(const pxr::SdfPath& path) const {
+UsdIonRasterOverlay* UsdAssetRegistry::getIonRasterOverlay(const pxr::SdfPath& path) const {
     for (const auto& pIonRasterOverlay : _ionRasterOverlays) {
         if (pIonRasterOverlay->getPath() == path) {
             return pIonRasterOverlay.get();
@@ -121,7 +116,7 @@ OmniIonRasterOverlay* AssetRegistry::getIonRasterOverlay(const pxr::SdfPath& pat
     return nullptr;
 }
 
-OmniIonRasterOverlay* AssetRegistry::getIonRasterOverlayByIonAssetId(int64_t ionAssetId) const {
+UsdIonRasterOverlay* UsdAssetRegistry::getIonRasterOverlayByIonAssetId(int64_t ionAssetId) const {
     for (const auto& pIonRasterOverlay : _ionRasterOverlays) {
         if (pIonRasterOverlay->getIonAssetId() == ionAssetId) {
             return pIonRasterOverlay.get();
@@ -131,23 +126,25 @@ OmniIonRasterOverlay* AssetRegistry::getIonRasterOverlayByIonAssetId(int64_t ion
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniIonRasterOverlay>>& AssetRegistry::getIonRasterOverlays() const {
+const std::vector<std::unique_ptr<UsdIonRasterOverlay>>& UsdAssetRegistry::getIonRasterOverlays() const {
     return _ionRasterOverlays;
 }
 
-OmniPolygonRasterOverlay& AssetRegistry::addPolygonRasterOverlay(const pxr::SdfPath& path) {
+UsdPolygonRasterOverlay& UsdAssetRegistry::addPolygonRasterOverlay(const pxr::SdfPath& path) {
     return *_polygonRasterOverlays
-                .insert(_polygonRasterOverlays.end(), std::make_unique<OmniPolygonRasterOverlay>(_pContext, path))
+                .insert(
+                    _polygonRasterOverlays.end(),
+                    std::make_unique<UsdPolygonRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
-void AssetRegistry::removePolygonRasterOverlay(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removePolygonRasterOverlay(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_polygonRasterOverlays, [&path](const auto& pPolygonRasterOverlay) {
         return pPolygonRasterOverlay->getPath() == path;
     });
 }
 
-OmniPolygonRasterOverlay* AssetRegistry::getPolygonRasterOverlay(const pxr::SdfPath& path) const {
+UsdPolygonRasterOverlay* UsdAssetRegistry::getPolygonRasterOverlay(const pxr::SdfPath& path) const {
     for (const auto& pPolygonRasterOverlay : _polygonRasterOverlays) {
         if (pPolygonRasterOverlay->getPath() == path) {
             return pPolygonRasterOverlay.get();
@@ -157,21 +154,21 @@ OmniPolygonRasterOverlay* AssetRegistry::getPolygonRasterOverlay(const pxr::SdfP
     return nullptr;
 }
 
-OmniWebMapServiceRasterOverlay& AssetRegistry::addWebMapServiceRasterOverlay(const pxr::SdfPath& path) {
+UsdWebMapServiceRasterOverlay& UsdAssetRegistry::addWebMapServiceRasterOverlay(const pxr::SdfPath& path) {
     return *_webMapServiceRasterOverlays
                 .insert(
                     _webMapServiceRasterOverlays.end(),
-                    std::make_unique<OmniWebMapServiceRasterOverlay>(_pContext, path))
+                    std::make_unique<UsdWebMapServiceRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
-void AssetRegistry::removeWebMapServiceRasterOverlay(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeWebMapServiceRasterOverlay(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_webMapServiceRasterOverlays, [&path](const auto& pWebMapServiceRasterOverlay) {
         return pWebMapServiceRasterOverlay->getPath() == path;
     });
 }
 
-OmniWebMapServiceRasterOverlay* AssetRegistry::getWebMapServiceRasterOverlay(const pxr::SdfPath& path) const {
+UsdWebMapServiceRasterOverlay* UsdAssetRegistry::getWebMapServiceRasterOverlay(const pxr::SdfPath& path) const {
     for (const auto& pWebMapServiceRasterOverlay : _webMapServiceRasterOverlays) {
         if (pWebMapServiceRasterOverlay->getPath() == path) {
             return pWebMapServiceRasterOverlay.get();
@@ -181,21 +178,21 @@ OmniWebMapServiceRasterOverlay* AssetRegistry::getWebMapServiceRasterOverlay(con
     return nullptr;
 }
 
-OmniTileMapServiceRasterOverlay& AssetRegistry::addTileMapServiceRasterOverlay(const pxr::SdfPath& path) {
+UsdTileMapServiceRasterOverlay& UsdAssetRegistry::addTileMapServiceRasterOverlay(const pxr::SdfPath& path) {
     return *_tileMapServiceRasterOverlays
                 .insert(
                     _tileMapServiceRasterOverlays.end(),
-                    std::make_unique<OmniTileMapServiceRasterOverlay>(_pContext, path))
+                    std::make_unique<UsdTileMapServiceRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
-void AssetRegistry::removeTileMapServiceRasterOverlay(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeTileMapServiceRasterOverlay(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_tileMapServiceRasterOverlays, [&path](const auto& pTileMapServiceRasterOverlay) {
         return pTileMapServiceRasterOverlay->getPath() == path;
     });
 }
 
-OmniTileMapServiceRasterOverlay* AssetRegistry::getTileMapServiceRasterOverlay(const pxr::SdfPath& path) const {
+UsdTileMapServiceRasterOverlay* UsdAssetRegistry::getTileMapServiceRasterOverlay(const pxr::SdfPath& path) const {
     for (const auto& pTileMapServiceRasterOverlay : _tileMapServiceRasterOverlays) {
         if (pTileMapServiceRasterOverlay->getPath() == path) {
             return pTileMapServiceRasterOverlay.get();
@@ -205,21 +202,21 @@ OmniTileMapServiceRasterOverlay* AssetRegistry::getTileMapServiceRasterOverlay(c
     return nullptr;
 }
 
-OmniWebMapTileServiceRasterOverlay& AssetRegistry::addWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) {
+UsdWebMapTileServiceRasterOverlay& UsdAssetRegistry::addWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) {
     return *_webMapTileServiceRasterOverlays
                 .insert(
                     _webMapTileServiceRasterOverlays.end(),
-                    std::make_unique<OmniWebMapTileServiceRasterOverlay>(_pContext, path))
+                    std::make_unique<UsdWebMapTileServiceRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
-void AssetRegistry::removeWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_webMapTileServiceRasterOverlays, [&path](const auto& pWebMapTileServiceRasterOverlay) {
         return pWebMapTileServiceRasterOverlay->getPath() == path;
     });
 }
 
-OmniWebMapTileServiceRasterOverlay* AssetRegistry::getWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) const {
+UsdWebMapTileServiceRasterOverlay* UsdAssetRegistry::getWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) const {
     for (const auto& pWebMapTileServiceRasterOverlay : _webMapTileServiceRasterOverlays) {
         if (pWebMapTileServiceRasterOverlay->getPath() == path) {
             return pWebMapTileServiceRasterOverlay.get();
@@ -229,11 +226,11 @@ OmniWebMapTileServiceRasterOverlay* AssetRegistry::getWebMapTileServiceRasterOve
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniPolygonRasterOverlay>>& AssetRegistry::getPolygonRasterOverlays() const {
+const std::vector<std::unique_ptr<UsdPolygonRasterOverlay>>& UsdAssetRegistry::getPolygonRasterOverlays() const {
     return _polygonRasterOverlays;
 }
 
-OmniRasterOverlay* AssetRegistry::getRasterOverlay(const pxr::SdfPath& path) const {
+UsdRasterOverlay* UsdAssetRegistry::getRasterOverlay(const pxr::SdfPath& path) const {
     const auto pIonRasterOverlay = getIonRasterOverlay(path);
     if (pIonRasterOverlay) {
         return pIonRasterOverlay;
@@ -262,15 +259,15 @@ OmniRasterOverlay* AssetRegistry::getRasterOverlay(const pxr::SdfPath& path) con
     return nullptr;
 }
 
-OmniGeoreference& AssetRegistry::addGeoreference(const pxr::SdfPath& path) {
-    return *_georeferences.insert(_georeferences.end(), std::make_unique<OmniGeoreference>(_pContext, path))->get();
+UsdGeoreference& UsdAssetRegistry::addGeoreference(const pxr::SdfPath& path) {
+    return *_georeferences.insert(_georeferences.end(), std::make_unique<UsdGeoreference>(_pUsdManager, path))->get();
 }
 
-void AssetRegistry::removeGeoreference(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeGeoreference(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_georeferences, [&path](const auto& pGeoreference) { return pGeoreference->getPath() == path; });
 }
 
-OmniGeoreference* AssetRegistry::getGeoreference(const pxr::SdfPath& path) const {
+UsdGeoreference* UsdAssetRegistry::getGeoreference(const pxr::SdfPath& path) const {
     for (const auto& pGeoreference : _georeferences) {
         if (pGeoreference->getPath() == path) {
             return pGeoreference.get();
@@ -280,11 +277,11 @@ OmniGeoreference* AssetRegistry::getGeoreference(const pxr::SdfPath& path) const
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniGeoreference>>& AssetRegistry::getGeoreferences() const {
+const std::vector<std::unique_ptr<UsdGeoreference>>& UsdAssetRegistry::getGeoreferences() const {
     return _georeferences;
 }
 
-OmniGeoreference* AssetRegistry::getFirstGeoreference() const {
+UsdGeoreference* UsdAssetRegistry::getFirstGeoreference() const {
     if (_georeferences.empty()) {
         return nullptr;
     }
@@ -292,15 +289,16 @@ OmniGeoreference* AssetRegistry::getFirstGeoreference() const {
     return _georeferences.front().get();
 }
 
-OmniGlobeAnchor& AssetRegistry::addGlobeAnchor(const pxr::SdfPath& path) {
-    return *_globeAnchors.insert(_globeAnchors.end(), std::make_unique<OmniGlobeAnchor>(_pContext, path))->get();
+UsdGlobeAnchor& UsdAssetRegistry::addGlobeAnchor(const pxr::SdfPath& path) {
+    return *_globeAnchors.insert(_globeAnchors.end(), std::make_unique<UsdGlobeAnchor>(_pContext, _pUsdManager, path))
+                ->get();
 }
 
-void AssetRegistry::removeGlobeAnchor(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeGlobeAnchor(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_globeAnchors, [&path](const auto& pGlobeAnchor) { return pGlobeAnchor->getPath() == path; });
 }
 
-OmniGlobeAnchor* AssetRegistry::getGlobeAnchor(const pxr::SdfPath& path) const {
+UsdGlobeAnchor* UsdAssetRegistry::getGlobeAnchor(const pxr::SdfPath& path) const {
     for (const auto& pGlobeAnchor : _globeAnchors) {
         if (pGlobeAnchor->getPath() == path) {
             return pGlobeAnchor.get();
@@ -309,19 +307,19 @@ OmniGlobeAnchor* AssetRegistry::getGlobeAnchor(const pxr::SdfPath& path) const {
 
     return nullptr;
 }
-const std::vector<std::unique_ptr<OmniGlobeAnchor>>& AssetRegistry::getGlobeAnchors() const {
+const std::vector<std::unique_ptr<UsdGlobeAnchor>>& UsdAssetRegistry::getGlobeAnchors() const {
     return _globeAnchors;
 }
 
-OmniIonServer& AssetRegistry::addIonServer(const pxr::SdfPath& path) {
-    return *_ionServers.insert(_ionServers.end(), std::make_unique<OmniIonServer>(_pContext, path))->get();
+UsdIonServer& UsdAssetRegistry::addIonServer(const pxr::SdfPath& path) {
+    return *_ionServers.insert(_ionServers.end(), std::make_unique<UsdIonServer>(_pUsdManager, path))->get();
 }
 
-void AssetRegistry::removeIonServer(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeIonServer(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_ionServers, [&path](const auto& pIonServer) { return pIonServer->getPath() == path; });
 }
 
-OmniIonServer* AssetRegistry::getIonServer(const pxr::SdfPath& path) const {
+UsdIonServer* UsdAssetRegistry::getIonServer(const pxr::SdfPath& path) const {
     for (const auto& pIonServer : _ionServers) {
         if (pIonServer->getPath() == path) {
             return pIonServer.get();
@@ -331,11 +329,11 @@ OmniIonServer* AssetRegistry::getIonServer(const pxr::SdfPath& path) const {
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniIonServer>>& AssetRegistry::getIonServers() const {
+const std::vector<std::unique_ptr<UsdIonServer>>& UsdAssetRegistry::getIonServers() const {
     return _ionServers;
 }
 
-OmniIonServer* AssetRegistry::getFirstIonServer() const {
+UsdIonServer* UsdAssetRegistry::getFirstIonServer() const {
     if (_ionServers.empty()) {
         return nullptr;
     }
@@ -343,19 +341,19 @@ OmniIonServer* AssetRegistry::getFirstIonServer() const {
     return _ionServers.front().get();
 }
 
-OmniCartographicPolygon& AssetRegistry::addCartographicPolygon(const pxr::SdfPath& path) {
+UsdCartographicPolygon& UsdAssetRegistry::addCartographicPolygon(const pxr::SdfPath& path) {
     return *_cartographicPolygons
-                .insert(_cartographicPolygons.end(), std::make_unique<OmniCartographicPolygon>(_pContext, path))
+                .insert(_cartographicPolygons.end(), std::make_unique<UsdCartographicPolygon>(_pUsdManager, path))
                 ->get();
 }
 
-void AssetRegistry::removeCartographicPolygon(const pxr::SdfPath& path) {
+void UsdAssetRegistry::removeCartographicPolygon(const pxr::SdfPath& path) {
     CppUtil::eraseIf(_cartographicPolygons, [&path](const auto& pCartographicPolygon) {
         return pCartographicPolygon->getPath() == path;
     });
 }
 
-OmniCartographicPolygon* AssetRegistry::getCartographicPolygon(const pxr::SdfPath& path) const {
+UsdCartographicPolygon* UsdAssetRegistry::getCartographicPolygon(const pxr::SdfPath& path) const {
     for (const auto& pCartographicPolygon : _cartographicPolygons) {
         if (pCartographicPolygon->getPath() == path) {
             return pCartographicPolygon.get();
@@ -365,40 +363,40 @@ OmniCartographicPolygon* AssetRegistry::getCartographicPolygon(const pxr::SdfPat
     return nullptr;
 }
 
-const std::vector<std::unique_ptr<OmniCartographicPolygon>>& AssetRegistry::getCartographicPolygons() const {
+const std::vector<std::unique_ptr<UsdCartographicPolygon>>& UsdAssetRegistry::getCartographicPolygons() const {
     return _cartographicPolygons;
 }
 
-AssetType AssetRegistry::getAssetType(const pxr::SdfPath& path) const {
+UsdAssetType UsdAssetRegistry::getAssetType(const pxr::SdfPath& path) const {
     if (getData(path)) {
-        return AssetType::DATA;
+        return UsdAssetType::DATA;
     } else if (getEllipsoid(path)) {
-        return AssetType::ELLIPSOID;
+        return UsdAssetType::ELLIPSOID;
     } else if (getTileset(path)) {
-        return AssetType::TILESET;
+        return UsdAssetType::TILESET;
     } else if (getIonRasterOverlay(path)) {
-        return AssetType::ION_RASTER_OVERLAY;
+        return UsdAssetType::ION_RASTER_OVERLAY;
     } else if (getPolygonRasterOverlay(path)) {
-        return AssetType::POLYGON_RASTER_OVERLAY;
+        return UsdAssetType::POLYGON_RASTER_OVERLAY;
     } else if (getGeoreference(path)) {
-        return AssetType::GEOREFERENCE;
+        return UsdAssetType::GEOREFERENCE;
     } else if (getIonServer(path)) {
-        return AssetType::ION_SERVER;
+        return UsdAssetType::ION_SERVER;
     } else if (getCartographicPolygon(path)) {
-        return AssetType::CARTOGRAPHIC_POLYGON;
+        return UsdAssetType::CARTOGRAPHIC_POLYGON;
     } else if (getGlobeAnchor(path)) {
         // Globe anchor needs to be checked last since prim types take precedence over API schemas
-        return AssetType::GLOBE_ANCHOR;
+        return UsdAssetType::GLOBE_ANCHOR;
     } else {
-        return AssetType::OTHER;
+        return UsdAssetType::OTHER;
     }
 }
 
-bool AssetRegistry::hasAsset(const pxr::SdfPath& path) const {
-    return getAssetType(path) != AssetType::OTHER;
+bool UsdAssetRegistry::hasAsset(const pxr::SdfPath& path) const {
+    return getAssetType(path) != UsdAssetType::OTHER;
 }
 
-void AssetRegistry::clear() {
+void UsdAssetRegistry::clear() {
     _datas.clear();
     _ellipsoids.clear();
     _tilesets.clear();

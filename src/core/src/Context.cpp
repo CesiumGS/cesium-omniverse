@@ -1,46 +1,30 @@
 #include "cesium/omniverse/Context.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CertificateAuthorityPaths.h"
 #include "cesium/omniverse/CesiumIonServerManager.h"
 #include "cesium/omniverse/CesiumIonSessionManager.h"
 #include "cesium/omniverse/DebugSettings.h"
-#include "cesium/omniverse/FilesystemUtil.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/ISettings.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniIonRasterOverlay.h"
-#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/RenderStatistics.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
 #include "cesium/omniverse/TaskProcessor.h"
-#include "cesium/omniverse/TilesetStatistics.h"
-#include "cesium/omniverse/UsdNotificationHandler.h"
-#include "cesium/omniverse/UsdUtil.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdManager.h"
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma push_macro("OPAQUE")
 #undef OPAQUE
 #endif
 
+#include <CesiumAsync/AsyncSystem.h>
 #include <CesiumAsync/CachingAssetAccessor.h>
 #include <CesiumAsync/SqliteCache.h>
 #include <CesiumCurl/CurlAssetAccessor.h>
 #include <CesiumGltfConverters/registerAllConverterTypes.h>
 #include <CesiumUtility/CreditSystem.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/sdf/path.h>
-#include <pxr/usd/usdUtils/stageCache.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
 
 #include <chrono>
 
@@ -107,10 +91,9 @@ Context::Context(std::unique_ptr<ISubsystem>&& pSubsystem, const std::filesystem
     , _pCacheDatabase(
           makeCacheDatabase(cesiumCacheDirectory.lexically_normal(), getLogger(), _pSubsystem->getSettings()))
     , _pCreditSystem(std::make_shared<CesiumUtility::CreditSystem>())
-    , _pAssetRegistry(std::make_unique<AssetRegistry>(this))
     , _pCesiumIonSessionManager(std::make_unique<CesiumIonSessionManager>(this))
     , _pCesiumIonServerManager(std::make_unique<CesiumIonServerManager>(this))
-    , _pUsdNotificationHandler(std::make_unique<UsdNotificationHandler>(this))
+    , _pUsdManager(std::make_unique<UsdManager>(this))
     , _contextId(static_cast<int64_t>(getSecondsSinceEpoch())) {
     if (_pCacheDatabase) {
         _pAssetAccessor = std::make_shared<CesiumAsync::CachingAssetAccessor>(
@@ -164,14 +147,6 @@ std::shared_ptr<ILogger> Context::getLogger() const {
     return _pSubsystem->getLogger();
 }
 
-const AssetRegistry& Context::getAssetRegistry() const {
-    return *_pAssetRegistry.get();
-}
-
-AssetRegistry& Context::getAssetRegistry() {
-    return *_pAssetRegistry.get();
-}
-
 const CesiumIonSessionManager& Context::getCesiumIonSessionManager() const {
     return *_pCesiumIonSessionManager.get();
 }
@@ -191,19 +166,18 @@ CesiumIonServerManager& Context::getCesiumIonServerManager() {
 void Context::clearStage() {
     // The order is important. Clear the asset registry first so that subsystem
     // resources are released back into the pool. Then clear the pools.
-    _pAssetRegistry->clear();
+    // _pAssetRegistry->clear(); TODO: uncomment once Context has its own asset registry
     _pSubsystem->clear();
-    _pUsdNotificationHandler->clear();
+    _pUsdManager->clear();
 }
 
 void Context::reloadStage() {
     clearStage();
 
-    // Populate the asset registry from prims already on the stage
-    _pUsdNotificationHandler->onStageLoaded();
+    _pUsdManager->reload();
 
     // Apply debug settings
-    auto pData = _pAssetRegistry->getFirstData();
+    auto pData = _pUsdManager->getAssetRegistry().getFirstData();
     if (pData) {
         _pSubsystem->applyDebugSettings(DebugSettings{
             .disableMaterials = pData->getDebugDisableMaterials(),
@@ -227,58 +201,25 @@ void Context::clearAccessorCache() {
 
 void Context::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     _pAsyncSystem->dispatchMainThreadTasks();
-    _pUsdNotificationHandler->onUpdateFrame();
-    _pAssetRegistry->onUpdateFrame(viewports, waitForLoadingTiles);
+    _pUsdManager->onUpdateFrame();
+    // TODO: uncomment once Context has its own AssetRegistry
+    (void)viewports;
+    (void)waitForLoadingTiles;
+    // _pAssetRegistry->onUpdateFrame(viewports, waitForLoadingTiles);
     _pCesiumIonServerManager->onUpdateFrame();
 }
 
 void Context::onUsdStageChanged(int64_t usdStageId) {
-    if (_usdStageId == usdStageId) {
-        return;
-    }
-
-    // Remove references to the old stage
-    _pUsdStage = nullptr;
-    _pSubsystem->releaseStage();
-    _usdStageId = 0;
-
-    // Now it's safe to clear anything else that references the old stage
-    clearStage();
-
-    if (usdStageId > 0) {
-        _pUsdStage =
-            pxr::UsdUtilsStageCache::Get().Find(pxr::UsdStageCache::Id::FromLongInt(static_cast<long>(usdStageId)));
-
-        _pSubsystem->acquireStage(usdStageId);
-
-        _usdStageId = usdStageId;
-
-        reloadStage();
-    }
-}
-
-const pxr::UsdStageWeakPtr& Context::getUsdStage() const {
-    return _pUsdStage;
-}
-
-pxr::UsdStageWeakPtr& Context::getUsdStage() {
-    return _pUsdStage;
-}
-
-int64_t Context::getUsdStageId() const {
-    return _usdStageId;
-}
-
-bool Context::hasUsdStage() const {
-    return getUsdStageId() != 0;
+    _pUsdManager->onUsdStageChanged(usdStageId);
 }
 
 RenderStatistics Context::getRenderStatistics() const {
     RenderStatistics renderStatistics;
 
-    if (!hasUsdStage()) {
-        return renderStatistics;
-    }
+    // TODO: is this check needed?
+    // if (!hasUsdStage()) {
+    //     return renderStatistics;
+    // }
 
     SubsystemStatistics subsystemStatistics = _pSubsystem->getStatistics();
 
@@ -290,19 +231,20 @@ RenderStatistics Context::getRenderStatistics() const {
     renderStatistics.trianglesLoaded = subsystemStatistics.trianglesLoaded;
     renderStatistics.trianglesRendered = subsystemStatistics.trianglesRendered;
 
-    const auto& tilesets = _pAssetRegistry->getTilesets();
-    for (const auto& pTileset : tilesets) {
-        const auto tilesetStatistics = pTileset->getStatistics();
-        renderStatistics.tilesetCachedBytes += tilesetStatistics.tilesetCachedBytes;
-        renderStatistics.tilesVisited += tilesetStatistics.tilesVisited;
-        renderStatistics.culledTilesVisited += tilesetStatistics.culledTilesVisited;
-        renderStatistics.tilesRendered += tilesetStatistics.tilesRendered;
-        renderStatistics.tilesCulled += tilesetStatistics.tilesCulled;
-        renderStatistics.maxDepthVisited += tilesetStatistics.maxDepthVisited;
-        renderStatistics.tilesLoadingWorker += tilesetStatistics.tilesLoadingWorker;
-        renderStatistics.tilesLoadingMain += tilesetStatistics.tilesLoadingMain;
-        renderStatistics.tilesLoaded += tilesetStatistics.tilesLoaded;
-    }
+    // TODO: handle this later once context has its own asset registry
+    // const auto& tilesets = _pUsdManager->getAssetRegistry().getTilesets();
+    // for (const auto& pTileset : tilesets) {
+    //     const auto tilesetStatistics = pTileset->getStatistics();
+    //     renderStatistics.tilesetCachedBytes += tilesetStatistics.tilesetCachedBytes;
+    //     renderStatistics.tilesVisited += tilesetStatistics.tilesVisited;
+    //     renderStatistics.culledTilesVisited += tilesetStatistics.culledTilesVisited;
+    //     renderStatistics.tilesRendered += tilesetStatistics.tilesRendered;
+    //     renderStatistics.tilesCulled += tilesetStatistics.tilesCulled;
+    //     renderStatistics.maxDepthVisited += tilesetStatistics.maxDepthVisited;
+    //     renderStatistics.tilesLoadingWorker += tilesetStatistics.tilesLoadingWorker;
+    //     renderStatistics.tilesLoadingMain += tilesetStatistics.tilesLoadingMain;
+    //     renderStatistics.tilesLoaded += tilesetStatistics.tilesLoaded;
+    // }
 
     return renderStatistics;
 }

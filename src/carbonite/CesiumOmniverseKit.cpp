@@ -2,7 +2,6 @@
 
 #include "cesium/omniverse/CesiumOmniverseKit.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CesiumIonServerManager.h"
 #include "cesium/omniverse/CesiumIonSession.h"
 #include "cesium/omniverse/Context.h"
@@ -11,9 +10,11 @@
 #include "cesium/omniverse/ISubsystem.h"
 #include "cesium/omniverse/KitSubsystem.h"
 #include "cesium/omniverse/KitUtil.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniIonServer.h"
-#include "cesium/omniverse/OmniTileset.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/UsdManager.h"
+#include "cesium/omniverse/UsdTileset.h"
 #include "cesium/omniverse/UsdUtil.h"
 #include "cesium/omniverse/Viewport.h"
 
@@ -54,7 +55,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     void reloadTileset(const char* tilesetPath) noexcept override {
-        const auto pTileset = _pContext->getAssetRegistry().getTileset(pxr::SdfPath(tilesetPath));
+        const auto pTileset = _pContext->getUsdManager().getAssetRegistry().getTileset(pxr::SdfPath(tilesetPath));
 
         if (pTileset) {
             pTileset->reload();
@@ -89,7 +90,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     std::vector<std::shared_ptr<CesiumIonSession>> getSessions() noexcept override {
-        const auto& ionServers = _pContext->getAssetRegistry().getIonServers();
+        const auto& ionServers = _pContext->getUsdManager().getAssetRegistry().getIonServers();
 
         std::vector<std::shared_ptr<CesiumIonSession>> result;
         result.reserve(ionServers.size());
@@ -102,7 +103,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     std::vector<std::string> getServerPaths() noexcept override {
-        const auto& ionServers = _pContext->getAssetRegistry().getIonServers();
+        const auto& ionServers = _pContext->getUsdManager().getAssetRegistry().getIonServers();
 
         std::vector<std::string> result;
         result.reserve(ionServers.size());

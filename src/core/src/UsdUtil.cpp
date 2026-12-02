@@ -1,11 +1,11 @@
 #include "cesium/omniverse/UsdUtil.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
-#include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/MathUtil.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdScopedEdit.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/Viewport.h"
@@ -175,15 +175,15 @@ glm::dmat4 computePrimWorldToLocalTransform(const pxr::UsdStageWeakPtr& pStage, 
     return glm::affineInverse(computePrimLocalToWorldTransform(pStage, path));
 }
 
-glm::dmat4 computeEcefToStageTransform(const Context& context, const pxr::SdfPath& georeferencePath) {
-    const auto disableGeoreferencing = getDebugDisableGeoreferencing(context);
+glm::dmat4 computeEcefToStageTransform(const UsdManager& usdManager, const pxr::SdfPath& georeferencePath) {
+    const auto disableGeoreferencing = getDebugDisableGeoreferencing(usdManager);
     const auto pGeoreference =
-        georeferencePath.IsEmpty() ? nullptr : context.getAssetRegistry().getGeoreference(georeferencePath);
+        georeferencePath.IsEmpty() ? nullptr : usdManager.getAssetRegistry().getGeoreference(georeferencePath);
 
     if (disableGeoreferencing || !pGeoreference) {
-        const auto zUp = getUsdUpAxis(context.getUsdStage()) == pxr::UsdGeomTokens->z;
+        const auto zUp = getUsdUpAxis(usdManager.getUsdStage()) == pxr::UsdGeomTokens->z;
         const auto axisConversion = zUp ? glm::dmat4(1.0) : CesiumGeometry::Transforms::Z_UP_TO_Y_UP;
-        const auto scale = glm::scale(glm::dmat4(1.0), glm::dvec3(1.0 / getUsdMetersPerUnit(context.getUsdStage())));
+        const auto scale = glm::scale(glm::dmat4(1.0), glm::dvec3(1.0 / getUsdMetersPerUnit(usdManager.getUsdStage())));
         return scale * axisConversion;
     }
 
@@ -191,39 +191,39 @@ glm::dmat4 computeEcefToStageTransform(const Context& context, const pxr::SdfPat
 }
 
 glm::dmat4 computeEcefToPrimWorldTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath) {
-    const auto ecefToStageTransform = computeEcefToStageTransform(context, georeferencePath);
-    const auto primLocalToWorldTransform = computePrimLocalToWorldTransform(context.getUsdStage(), primPath);
+    const auto ecefToStageTransform = computeEcefToStageTransform(usdManager, georeferencePath);
+    const auto primLocalToWorldTransform = computePrimLocalToWorldTransform(usdManager.getUsdStage(), primPath);
     return primLocalToWorldTransform * ecefToStageTransform;
 }
 
 glm::dmat4 computePrimWorldToEcefTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath) {
-    return glm::affineInverse(computeEcefToPrimWorldTransform(context, georeferencePath, primPath));
+    return glm::affineInverse(computeEcefToPrimWorldTransform(usdManager, georeferencePath, primPath));
 }
 
 glm::dmat4 computeEcefToPrimLocalTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath) {
-    const auto ecefToStageTransform = computeEcefToStageTransform(context, georeferencePath);
-    const auto primWorldToLocalTransform = computePrimWorldToLocalTransform(context.getUsdStage(), primPath);
+    const auto ecefToStageTransform = computeEcefToStageTransform(usdManager, georeferencePath);
+    const auto primWorldToLocalTransform = computePrimWorldToLocalTransform(usdManager.getUsdStage(), primPath);
     return primWorldToLocalTransform * ecefToStageTransform;
 }
 
 glm::dmat4 computePrimLocalToEcefTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath) {
-    return glm::affineInverse(computeEcefToPrimLocalTransform(context, georeferencePath, primPath));
+    return glm::affineInverse(computeEcefToPrimLocalTransform(usdManager, georeferencePath, primPath));
 }
 
 Cesium3DTilesSelection::ViewState computeViewState(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath,
     const Viewport& viewport,
@@ -233,7 +233,7 @@ Cesium3DTilesSelection::ViewState computeViewState(
     const auto width = viewport.width;
     const auto height = viewport.height;
 
-    const auto primWorldToEcefTransform = computePrimWorldToEcefTransform(context, georeferencePath, primPath);
+    const auto primWorldToEcefTransform = computePrimWorldToEcefTransform(usdManager, georeferencePath, primPath);
     const auto inverseView = glm::affineInverse(viewMatrix);
     const auto usdCameraUp = glm::dvec3(inverseView[1]);
     const auto usdCameraFwd = glm::dvec3(-inverseView[2]);
@@ -811,8 +811,8 @@ std::optional<TranslateRotateScaleOps> getOrCreateTranslateRotateScaleOps(const 
     return TranslateRotateScaleOps{translateOp, rotateOp, scaleOp, eulerAngleOrder};
 }
 
-bool getDebugDisableGeoreferencing(const Context& context) {
-    const auto pData = context.getAssetRegistry().getFirstData();
+bool getDebugDisableGeoreferencing(const UsdManager& usdManager) {
+    const auto pData = usdManager.getAssetRegistry().getFirstData();
     if (!pData) {
         return false;
     }

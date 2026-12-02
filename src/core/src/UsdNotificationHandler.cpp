@@ -5,24 +5,24 @@
 #undef OPAQUE
 #endif
 
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/OmniCartographicPolygon.h"
-#include "cesium/omniverse/OmniEllipsoid.h"
-#include "cesium/omniverse/OmniGeoreference.h"
-#include "cesium/omniverse/OmniGlobeAnchor.h"
-#include "cesium/omniverse/OmniIonRasterOverlay.h"
-#include "cesium/omniverse/OmniIonServer.h"
-#include "cesium/omniverse/OmniPolygonRasterOverlay.h"
-#include "cesium/omniverse/OmniRasterOverlay.h"
-#include "cesium/omniverse/OmniTileMapServiceRasterOverlay.h"
-#include "cesium/omniverse/OmniTileset.h"
-#include "cesium/omniverse/OmniWebMapServiceRasterOverlay.h"
-#include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdCartographicPolygon.h"
+#include "cesium/omniverse/UsdEllipsoid.h"
+#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/UsdGlobeAnchor.h"
+#include "cesium/omniverse/UsdIonRasterOverlay.h"
+#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/UsdPolygonRasterOverlay.h"
+#include "cesium/omniverse/UsdRasterOverlay.h"
+#include "cesium/omniverse/UsdTileMapServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdTileset.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/UsdUtil.h"
+#include "cesium/omniverse/UsdWebMapServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdWebMapTileServiceRasterOverlay.h"
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
@@ -55,8 +55,13 @@ bool isPrimOrDescendant(const pxr::SdfPath& descendantPath, const pxr::SdfPath& 
     return false;
 }
 
-void updateRasterOverlayBindings(const Context& context, const pxr::SdfPath& rasterOverlayPath) {
-    const auto& tilesets = context.getAssetRegistry().getTilesets();
+void updateRasterOverlayBindings(const UsdManager& usdManager, const pxr::SdfPath& rasterOverlayPath) {
+    const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
+
+    // TODO: there needs to be some linkage between UsdTileset and OmniTileset
+    // Should it be path or id based?
+    // Or should the USD have pointer linkage?
+    // Does UsdManager really have to have vectors of everything or should it just rely on usd functionality for that?
 
     // Update tilesets that reference this raster overlay
     for (const auto& pTileset : tilesets) {
@@ -927,8 +932,9 @@ void processCesiumCartographicPolygonAdded(Context& context, const pxr::SdfPath&
 
 } // namespace
 
-UsdNotificationHandler::UsdNotificationHandler(Context* pContext)
+UsdNotificationHandler::UsdNotificationHandler(Context* pContext, UsdManager* pUsdManager)
     : _pContext(pContext)
+    , _pUsdManager(pUsdManager)
     , _noticeListenerKey(
           pxr::TfNotice::Register(pxr::TfCreateWeakPtr(this), &UsdNotificationHandler::onObjectsChanged)) {}
 
@@ -938,7 +944,7 @@ UsdNotificationHandler::~UsdNotificationHandler() {
 
 void UsdNotificationHandler::onStageLoaded() {
     // Insert prims manually since USD doesn't notify us about changes when the stage is first loaded
-    for (const auto& prim : _pContext->getUsdStage()->Traverse()) {
+    for (const auto& prim : _pUsdManager->getUsdStage()->Traverse()) {
         const auto type = getTypeFromStage(prim.GetPath());
         if (type != ChangedPrimType::OTHER) {
             insertAddedPrim(prim.GetPath(), type);
@@ -1147,14 +1153,14 @@ bool UsdNotificationHandler::processChangedPrim(const ChangedPrim& changedPrim) 
 }
 
 void UsdNotificationHandler::onObjectsChanged(const pxr::UsdNotice::ObjectsChanged& objectsChanged) {
-    if (!_pContext->hasUsdStage()) {
+    if (!_pUsdManager->hasUsdStage()) {
         return;
     }
 
     const auto resyncedPaths = objectsChanged.GetResyncedPaths();
     for (const auto& path : resyncedPaths) {
         if (path.IsPrimPath()) {
-            if (UsdUtil::primExists(_pContext->getUsdStage(), path)) {
+            if (UsdUtil::primExists(_pUsdManager->getUsdStage(), path)) {
                 // A prim is resynced when it is added to the stage or when an API schema is applied to it, e.g. when
                 // a material or globe anchor is assigned to a tileset for the first time. We let onPrimAdded get
                 // called potentially multiple times so that API schemas can be registered. There are checks later
@@ -1184,7 +1190,7 @@ void UsdNotificationHandler::onPrimAdded(const pxr::SdfPath& primPath) {
 
     // USD only notifies us about the top-most prim being added. Find all descendant prims
     // and add those as well (recursively)
-    const auto prim = _pContext->getUsdStage()->GetPrimAtPath(primPath);
+    const auto prim = _pUsdManager->getUsdStage()->GetPrimAtPath(primPath);
     for (const auto& child : prim.GetAllChildren()) {
         onPrimAdded(child.GetPath());
     }
@@ -1223,7 +1229,7 @@ void UsdNotificationHandler::onPrimRemoved(const pxr::SdfPath& primPath) {
         }
     }
 
-    const auto& ionRasterOverlays = _pContext->getAssetRegistry().getIonRasterOverlays();
+    const auto& ionRasterOverlays = _pUsdManager->getAssetRegistry().getIonRasterOverlays();
     for (const auto& pIonRasterOverlay : ionRasterOverlays) {
         const auto ionRasterOverlayPath = pIonRasterOverlay->getPath();
         if (isPrimOrDescendant(ionRasterOverlayPath, primPath)) {
@@ -1231,7 +1237,7 @@ void UsdNotificationHandler::onPrimRemoved(const pxr::SdfPath& primPath) {
         }
     }
 
-    const auto& polygonRasterOverlays = _pContext->getAssetRegistry().getPolygonRasterOverlays();
+    const auto& polygonRasterOverlays = _pUsdManager->getAssetRegistry().getPolygonRasterOverlays();
     for (const auto& pPolygonRasterOverlay : polygonRasterOverlays) {
         const auto polygonRasterOverlayPath = pPolygonRasterOverlay->getPath();
         if (isPrimOrDescendant(polygonRasterOverlayPath, primPath)) {
@@ -1239,7 +1245,7 @@ void UsdNotificationHandler::onPrimRemoved(const pxr::SdfPath& primPath) {
         }
     }
 
-    const auto& georeferences = _pContext->getAssetRegistry().getGeoreferences();
+    const auto& georeferences = _pUsdManager->getAssetRegistry().getGeoreferences();
     for (const auto& pGeoreference : georeferences) {
         const auto georeferencePath = pGeoreference->getPath();
         if (isPrimOrDescendant(georeferencePath, primPath)) {
@@ -1302,31 +1308,31 @@ void UsdNotificationHandler::insertPropertyChanged(
 }
 
 UsdNotificationHandler::ChangedPrimType UsdNotificationHandler::getTypeFromStage(const pxr::SdfPath& path) const {
-    if (UsdUtil::isCesiumData(_pContext->getUsdStage(), path)) {
+    if (UsdUtil::isCesiumData(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_DATA;
-    } else if (UsdUtil::isCesiumEllipsoid(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumEllipsoid(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_ELLIPSOID;
-    } else if (UsdUtil::isCesiumTileset(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumTileset(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_TILESET;
-    } else if (UsdUtil::isCesiumIonRasterOverlay(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumIonRasterOverlay(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_ION_RASTER_OVERLAY;
-    } else if (UsdUtil::isCesiumPolygonRasterOverlay(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumPolygonRasterOverlay(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_POLYGON_RASTER_OVERLAY;
-    } else if (UsdUtil::isCesiumWebMapServiceRasterOverlay(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumWebMapServiceRasterOverlay(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_WEB_MAP_SERVICE_RASTER_OVERLAY;
-    } else if (UsdUtil::isCesiumTileMapServiceRasterOverlay(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumTileMapServiceRasterOverlay(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_TILE_MAP_SERVICE_RASTER_OVERLAY;
-    } else if (UsdUtil::isCesiumWebMapTileServiceRasterOverlay(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_WEB_MAP_TILE_SERVICE_RASTER_OVERLAY;
-    } else if (UsdUtil::isCesiumGeoreference(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumGeoreference(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_GEOREFERENCE;
-    } else if (UsdUtil::isCesiumIonServer(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumIonServer(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_ION_SERVER;
-    } else if (UsdUtil::isCesiumCartographicPolygon(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isCesiumCartographicPolygon(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::CESIUM_CARTOGRAPHIC_POLYGON;
-    } else if (UsdUtil::isUsdShader(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::isUsdShader(_pUsdManager->getUsdStage(), path)) {
         return ChangedPrimType::USD_SHADER;
-    } else if (UsdUtil::hasCesiumGlobeAnchor(_pContext->getUsdStage(), path)) {
+    } else if (UsdUtil::hasCesiumGlobeAnchor(_pUsdManager->getUsdStage(), path)) {
         // Globe anchor needs to be checked last since prim types take precedence over API schemas
         return ChangedPrimType::CESIUM_GLOBE_ANCHOR;
     }

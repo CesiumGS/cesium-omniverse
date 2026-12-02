@@ -1,6 +1,6 @@
-#include "cesium/omniverse/OmniEllipsoid.h"
+#include "cesium/omniverse/UsdEllipsoid.h"
 
-#include "cesium/omniverse/Context.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumGeospatial/Ellipsoid.h>
@@ -18,16 +18,16 @@
 
 namespace cesium::omniverse {
 
-OmniEllipsoid::OmniEllipsoid(Context* pContext, const pxr::SdfPath& path)
-    : _pContext(pContext)
+UsdEllipsoid::UsdEllipsoid(UsdManager* pUsdManager, const pxr::SdfPath& path)
+    : _pUsdManager(pUsdManager)
     , _path(path) {}
 
-const pxr::SdfPath& OmniEllipsoid::getPath() const {
+const pxr::SdfPath& UsdEllipsoid::getPath() const {
     return _path;
 }
 
-CesiumGeospatial::Ellipsoid OmniEllipsoid::getEllipsoid() const {
-    const auto cesiumEllipsoid = UsdUtil::getCesiumEllipsoid(_pContext->getUsdStage(), _path);
+CesiumGeospatial::Ellipsoid UsdEllipsoid::getEllipsoid() const {
+    const auto cesiumEllipsoid = UsdUtil::getCesiumEllipsoid(_pUsdManager->getUsdStage(), _path);
 
     glm::dvec3 radii(0.0);
 

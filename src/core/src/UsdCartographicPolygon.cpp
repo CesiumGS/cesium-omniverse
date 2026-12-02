@@ -1,9 +1,9 @@
-#include "cesium/omniverse/OmniCartographicPolygon.h"
+#include "cesium/omniverse/UsdCartographicPolygon.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
-#include "cesium/omniverse/Context.h"
-#include "cesium/omniverse/OmniGeoreference.h"
-#include "cesium/omniverse/OmniGlobeAnchor.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/UsdGlobeAnchor.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumGeospatial/Cartographic.h>
@@ -23,16 +23,16 @@
 
 namespace cesium::omniverse {
 
-OmniCartographicPolygon::OmniCartographicPolygon(Context* pContext, const pxr::SdfPath& path)
-    : _pContext(pContext)
+UsdCartographicPolygon::UsdCartographicPolygon(UsdManager* pUsdManager, const pxr::SdfPath& path)
+    : _pUsdManager(pUsdManager)
     , _path(path) {}
 
-const pxr::SdfPath& OmniCartographicPolygon::getPath() const {
+const pxr::SdfPath& UsdCartographicPolygon::getPath() const {
     return _path;
 }
 
-std::vector<CesiumGeospatial::Cartographic> OmniCartographicPolygon::getCartographics() const {
-    const auto pGlobeAnchor = _pContext->getAssetRegistry().getGlobeAnchor(_path);
+std::vector<CesiumGeospatial::Cartographic> UsdCartographicPolygon::getCartographics() const {
+    const auto pGlobeAnchor = _pUsdManager->getAssetRegistry().getGlobeAnchor(_path);
     if (!pGlobeAnchor) {
         return {};
     }
@@ -42,12 +42,12 @@ std::vector<CesiumGeospatial::Cartographic> OmniCartographicPolygon::getCartogra
         return {};
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(georeferencePath);
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(georeferencePath);
     if (!pGeoreference) {
         return {};
     }
 
-    const auto cesiumCartographicPolygon = UsdUtil::getCesiumCartographicPolygon(_pContext->getUsdStage(), _path);
+    const auto cesiumCartographicPolygon = UsdUtil::getCesiumCartographicPolygon(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumCartographicPolygon)) {
         return {};
     }
@@ -61,7 +61,8 @@ std::vector<CesiumGeospatial::Cartographic> OmniCartographicPolygon::getCartogra
         positionsLocal.push_back(glm::dvec3(UsdUtil::usdToGlmVector(point)));
     }
 
-    const auto primLocalToEcefTransform = UsdUtil::computePrimLocalToEcefTransform(*_pContext, georeferencePath, _path);
+    const auto primLocalToEcefTransform =
+        UsdUtil::computePrimLocalToEcefTransform(*_pUsdManager, georeferencePath, _path);
 
     std::vector<CesiumGeospatial::Cartographic> cartographics;
     cartographics.reserve(positionsLocal.size());

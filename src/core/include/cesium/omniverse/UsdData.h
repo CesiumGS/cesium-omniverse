@@ -12,16 +12,16 @@
 #endif
 namespace cesium::omniverse {
 
-class Context;
+class UsdManager;
 
-class OmniData {
+class UsdData {
   public:
-    OmniData(Context* pContext, const pxr::SdfPath& path);
-    ~OmniData() = default;
-    OmniData(const OmniData&) = delete;
-    OmniData& operator=(const OmniData&) = delete;
-    OmniData(OmniData&&) noexcept = default;
-    OmniData& operator=(OmniData&&) noexcept = default;
+    UsdData(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~UsdData() = default;
+    UsdData(const UsdData&) = delete;
+    UsdData& operator=(const UsdData&) = delete;
+    UsdData(UsdData&&) noexcept = default;
+    UsdData& operator=(UsdData&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] pxr::SdfPath getSelectedIonServerPath() const;
@@ -37,7 +37,7 @@ class OmniData {
     [[nodiscard]] bool getDebugDisableGeoreferencing() const;
 
   private:
-    Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
 };
 } // namespace cesium::omniverse

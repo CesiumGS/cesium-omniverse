@@ -1,16 +1,17 @@
 #include "cesium/omniverse/CesiumIonServerManager.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CesiumIonSession.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniIonRasterOverlay.h"
-#include "cesium/omniverse/OmniIonServer.h"
-#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/TokenTroubleshootingDetails.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdIonRasterOverlay.h"
+#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/UsdManager.h"
+#include "cesium/omniverse/UsdTileset.h"
 
 #include <CesiumIonClient/Connection.h>
 
@@ -20,7 +21,7 @@ CesiumIonServerManager::CesiumIonServerManager(Context* pContext)
     : _pContext(pContext) {}
 
 void CesiumIonServerManager::onUpdateFrame() {
-    const auto& ionServers = _pContext->getAssetRegistry().getIonServers();
+    const auto& ionServers = _pContext->getUsdManager().getAssetRegistry().getIonServers();
 
     for (const auto& pIonServer : ionServers) {
         pIonServer->getSession()->tick();
@@ -103,23 +104,23 @@ void CesiumIonServerManager::updateAssetTroubleshootingDetails(
         });
 }
 
-OmniIonServer* CesiumIonServerManager::getCurrentIonServer() const {
-    const auto pData = _pContext->getAssetRegistry().getFirstData();
+UsdIonServer* CesiumIonServerManager::getCurrentIonServer() const {
+    const auto pData = _pContext->getUsdManager().getAssetRegistry().getFirstData();
 
     if (!pData) {
-        return _pContext->getAssetRegistry().getFirstIonServer();
+        return _pContext->getUsdManager().getAssetRegistry().getFirstIonServer();
     }
 
     const auto selectedIonServerPath = pData->getSelectedIonServerPath();
 
     if (selectedIonServerPath.IsEmpty()) {
-        return _pContext->getAssetRegistry().getFirstIonServer();
+        return _pContext->getUsdManager().getAssetRegistry().getFirstIonServer();
     }
 
-    const auto pIonServer = _pContext->getAssetRegistry().getIonServer(selectedIonServerPath);
+    const auto pIonServer = _pContext->getUsdManager().getAssetRegistry().getIonServer(selectedIonServerPath);
 
     if (!pIonServer) {
-        return _pContext->getAssetRegistry().getFirstIonServer();
+        return _pContext->getUsdManager().getAssetRegistry().getFirstIonServer();
     }
 
     return pIonServer;
@@ -138,7 +139,7 @@ void CesiumIonServerManager::connectToIon() {
 std::shared_ptr<CesiumIonSession> CesiumIonServerManager::getCurrentIonSession() const {
     // A lot of UI code will end up calling the session prior to us actually having a stage. The user won't see this
     // but some major segfaults will occur without this check.
-    if (!_pContext->hasUsdStage()) {
+    if (!_pContext->getUsdManager().hasUsdStage()) {
         return nullptr;
     }
 
@@ -281,7 +282,7 @@ void CesiumIonServerManager::updateTroubleshootingDetails(
     int64_t tilesetIonAssetId,
     uint64_t tokenEventId,
     uint64_t assetEventId) {
-    const auto pTileset = _pContext->getAssetRegistry().getTileset(tilesetPath);
+    const auto pTileset = _pContext->getUsdManager().getAssetRegistry().getTileset(tilesetPath);
 
     if (!pTileset) {
         return;
@@ -313,13 +314,13 @@ void CesiumIonServerManager::updateTroubleshootingDetails(
     int64_t rasterOverlayIonAssetId,
     uint64_t tokenEventId,
     uint64_t assetEventId) {
-    const auto pTileset = _pContext->getAssetRegistry().getTileset(tilesetPath);
+    const auto pTileset = _pContext->getUsdManager().getAssetRegistry().getTileset(tilesetPath);
     if (!pTileset) {
         return;
     }
 
     const auto pIonRasterOverlay =
-        _pContext->getAssetRegistry().getIonRasterOverlayByIonAssetId(rasterOverlayIonAssetId);
+        _pContext->getUsdManager().getAssetRegistry().getIonRasterOverlayByIonAssetId(rasterOverlayIonAssetId);
     if (!pIonRasterOverlay) {
         return;
     }

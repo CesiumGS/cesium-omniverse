@@ -1,7 +1,5 @@
 #pragma once
 
-#include "cesium/omniverse/OmniIonServer.h"
-
 #include <CesiumAsync/AsyncSystem.h>
 #include <CesiumAsync/SharedFuture.h>
 #include <CesiumIonClient/ApplicationData.h>
@@ -16,6 +14,8 @@ class IAssetAccessor;
 }
 
 namespace cesium::omniverse {
+
+class Context;
 
 class CesiumIonSession {
   public:

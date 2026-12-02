@@ -14,10 +14,11 @@
 namespace cesium::omniverse {
 
 class Context;
+class UsdManager;
 
 class UsdNotificationHandler final : public pxr::TfWeakBase {
   public:
-    UsdNotificationHandler(Context* pContext);
+    UsdNotificationHandler(Context* pContext, UsdManager* pUsdManager);
     ~UsdNotificationHandler();
     UsdNotificationHandler(const UsdNotificationHandler&) = delete;
     UsdNotificationHandler& operator=(const UsdNotificationHandler&) = delete;
@@ -78,6 +79,8 @@ class UsdNotificationHandler final : public pxr::TfWeakBase {
     ChangedPrimType getTypeFromAssetRegistry(const pxr::SdfPath& path) const;
 
     Context* _pContext;
+    UsdManager* _pUsdManager;
+
     pxr::TfNotice::Key _noticeListenerKey;
     std::vector<ChangedPrim> _changedPrims;
 };
