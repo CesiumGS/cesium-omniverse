@@ -14,14 +14,14 @@ namespace cesium::omniverse {
 
 class UsdManager;
 
-class UsdData {
+class OmniData {
   public:
-    UsdData(UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdData() = default;
-    UsdData(const UsdData&) = delete;
-    UsdData& operator=(const UsdData&) = delete;
-    UsdData(UsdData&&) noexcept = default;
-    UsdData& operator=(UsdData&&) noexcept = default;
+    OmniData(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniData() = default;
+    OmniData(const OmniData&) = delete;
+    OmniData& operator=(const OmniData&) = delete;
+    OmniData(OmniData&&) noexcept = default;
+    OmniData& operator=(OmniData&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] pxr::SdfPath getSelectedIonServerPath() const;

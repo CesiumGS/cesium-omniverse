@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cesium/omniverse/UsdManager.h"
-#include "cesium/omniverse/UsdRasterOverlay.h"
+#include "cesium/omniverse/OmniRasterOverlay.h"
 
 #include <CesiumRasterOverlays/WebMapTileServiceRasterOverlay.h>
 #include <CesiumUtility/IntrusivePointer.h>
@@ -10,14 +10,14 @@
 
 namespace cesium::omniverse {
 
-class UsdWebMapTileServiceRasterOverlay final : public UsdRasterOverlay {
+class OmniWebMapTileServiceRasterOverlay final : public OmniRasterOverlay {
   public:
-    UsdWebMapTileServiceRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdWebMapTileServiceRasterOverlay() override = default;
-    UsdWebMapTileServiceRasterOverlay(const UsdWebMapTileServiceRasterOverlay&) = delete;
-    UsdWebMapTileServiceRasterOverlay& operator=(const UsdWebMapTileServiceRasterOverlay&) = delete;
-    UsdWebMapTileServiceRasterOverlay(UsdWebMapTileServiceRasterOverlay&&) noexcept = default;
-    UsdWebMapTileServiceRasterOverlay& operator=(UsdWebMapTileServiceRasterOverlay&&) noexcept = default;
+    OmniWebMapTileServiceRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniWebMapTileServiceRasterOverlay() override = default;
+    OmniWebMapTileServiceRasterOverlay(const OmniWebMapTileServiceRasterOverlay&) = delete;
+    OmniWebMapTileServiceRasterOverlay& operator=(const OmniWebMapTileServiceRasterOverlay&) = delete;
+    OmniWebMapTileServiceRasterOverlay(OmniWebMapTileServiceRasterOverlay&&) noexcept = default;
+    OmniWebMapTileServiceRasterOverlay& operator=(OmniWebMapTileServiceRasterOverlay&&) noexcept = default;
 
     [[nodiscard]] std::string getUrl() const;
     [[nodiscard]] std::string getLayer() const;

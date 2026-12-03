@@ -1,5 +1,6 @@
 #include "cesium/omniverse/FabricPrepareRenderResources.h"
 
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/FabricDataTypeUtil.h"
@@ -20,7 +21,6 @@
 #include "cesium/omniverse/RasterOverlaysInfo.h"
 #include "cesium/omniverse/SubsystemPrepareRendererResources.h"
 #include "cesium/omniverse/TextureData.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #ifdef CESIUM_OMNI_MSVC

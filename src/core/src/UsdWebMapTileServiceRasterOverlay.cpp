@@ -1,10 +1,9 @@
-#include "cesium/omniverse/UsdWebMapTileServiceRasterOverlay.h"
-
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumRasterOverlays/WebMapTileServiceRasterOverlay.h>
@@ -24,13 +23,13 @@
 
 namespace cesium::omniverse {
 
-UsdWebMapTileServiceRasterOverlay::UsdWebMapTileServiceRasterOverlay(
+OmniWebMapTileServiceRasterOverlay::OmniWebMapTileServiceRasterOverlay(
     Context* pContext,
     UsdManager* pUsdManager,
     const pxr::SdfPath& path)
-    : UsdRasterOverlay(pContext, pUsdManager, path) {}
+    : OmniRasterOverlay(pContext, pUsdManager, path) {}
 
-std::string UsdWebMapTileServiceRasterOverlay::getUrl() const {
+std::string OmniWebMapTileServiceRasterOverlay::getUrl() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -42,7 +41,7 @@ std::string UsdWebMapTileServiceRasterOverlay::getUrl() const {
     return url;
 }
 
-std::string UsdWebMapTileServiceRasterOverlay::getLayer() const {
+std::string OmniWebMapTileServiceRasterOverlay::getLayer() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -54,7 +53,7 @@ std::string UsdWebMapTileServiceRasterOverlay::getLayer() const {
     return layer;
 }
 
-std::string UsdWebMapTileServiceRasterOverlay::getTileMatrixSetId() const {
+std::string OmniWebMapTileServiceRasterOverlay::getTileMatrixSetId() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -66,7 +65,7 @@ std::string UsdWebMapTileServiceRasterOverlay::getTileMatrixSetId() const {
     return val;
 }
 
-std::string UsdWebMapTileServiceRasterOverlay::getStyle() const {
+std::string OmniWebMapTileServiceRasterOverlay::getStyle() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -78,7 +77,7 @@ std::string UsdWebMapTileServiceRasterOverlay::getStyle() const {
     return val;
 }
 
-std::string UsdWebMapTileServiceRasterOverlay::getFormat() const {
+std::string OmniWebMapTileServiceRasterOverlay::getFormat() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -90,7 +89,7 @@ std::string UsdWebMapTileServiceRasterOverlay::getFormat() const {
     return val;
 }
 
-int UsdWebMapTileServiceRasterOverlay::getMinimumZoomLevel() const {
+int OmniWebMapTileServiceRasterOverlay::getMinimumZoomLevel() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -102,7 +101,7 @@ int UsdWebMapTileServiceRasterOverlay::getMinimumZoomLevel() const {
     return val;
 }
 
-int UsdWebMapTileServiceRasterOverlay::getMaximumZoomLevel() const {
+int OmniWebMapTileServiceRasterOverlay::getMaximumZoomLevel() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -114,7 +113,7 @@ int UsdWebMapTileServiceRasterOverlay::getMaximumZoomLevel() const {
     return val;
 }
 
-bool UsdWebMapTileServiceRasterOverlay::getSpecifyZoomLevels() const {
+bool OmniWebMapTileServiceRasterOverlay::getSpecifyZoomLevels() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -126,7 +125,7 @@ bool UsdWebMapTileServiceRasterOverlay::getSpecifyZoomLevels() const {
     return val;
 }
 
-bool UsdWebMapTileServiceRasterOverlay::getUseWebMercatorProjection() const {
+bool OmniWebMapTileServiceRasterOverlay::getUseWebMercatorProjection() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -138,7 +137,7 @@ bool UsdWebMapTileServiceRasterOverlay::getUseWebMercatorProjection() const {
     return val;
 }
 
-bool UsdWebMapTileServiceRasterOverlay::getSpecifyTilingScheme() const {
+bool OmniWebMapTileServiceRasterOverlay::getSpecifyTilingScheme() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -150,7 +149,7 @@ bool UsdWebMapTileServiceRasterOverlay::getSpecifyTilingScheme() const {
     return val;
 }
 
-double UsdWebMapTileServiceRasterOverlay::getNorth() const {
+double OmniWebMapTileServiceRasterOverlay::getNorth() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -162,7 +161,7 @@ double UsdWebMapTileServiceRasterOverlay::getNorth() const {
     return val;
 }
 
-double UsdWebMapTileServiceRasterOverlay::getSouth() const {
+double OmniWebMapTileServiceRasterOverlay::getSouth() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -174,7 +173,7 @@ double UsdWebMapTileServiceRasterOverlay::getSouth() const {
     return val;
 }
 
-double UsdWebMapTileServiceRasterOverlay::getEast() const {
+double OmniWebMapTileServiceRasterOverlay::getEast() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -186,7 +185,7 @@ double UsdWebMapTileServiceRasterOverlay::getEast() const {
     return val;
 }
 
-double UsdWebMapTileServiceRasterOverlay::getWest() const {
+double OmniWebMapTileServiceRasterOverlay::getWest() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -198,7 +197,7 @@ double UsdWebMapTileServiceRasterOverlay::getWest() const {
     return val;
 }
 
-bool UsdWebMapTileServiceRasterOverlay::getSpecifyTileMatrixSetLabels() const {
+bool OmniWebMapTileServiceRasterOverlay::getSpecifyTileMatrixSetLabels() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -210,7 +209,7 @@ bool UsdWebMapTileServiceRasterOverlay::getSpecifyTileMatrixSetLabels() const {
     return val;
 }
 
-std::vector<std::string> UsdWebMapTileServiceRasterOverlay::getTileMatrixSetLabels() const {
+std::vector<std::string> OmniWebMapTileServiceRasterOverlay::getTileMatrixSetLabels() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -230,7 +229,7 @@ std::vector<std::string> UsdWebMapTileServiceRasterOverlay::getTileMatrixSetLabe
     return matrixSetLabels;
 }
 
-std::string UsdWebMapTileServiceRasterOverlay::getTileMatrixSetLabelPrefix() const {
+std::string OmniWebMapTileServiceRasterOverlay::getTileMatrixSetLabelPrefix() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -242,7 +241,7 @@ std::string UsdWebMapTileServiceRasterOverlay::getTileMatrixSetLabelPrefix() con
     return val;
 }
 
-int UsdWebMapTileServiceRasterOverlay::getRootTilesX() const {
+int OmniWebMapTileServiceRasterOverlay::getRootTilesX() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {
@@ -254,7 +253,7 @@ int UsdWebMapTileServiceRasterOverlay::getRootTilesX() const {
     return val;
 }
 
-int UsdWebMapTileServiceRasterOverlay::getRootTilesY() const {
+int OmniWebMapTileServiceRasterOverlay::getRootTilesY() const {
     const auto cesiumWebMapTileServiceRasterOverlay =
         UsdUtil::getCesiumWebMapTileServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumWebMapTileServiceRasterOverlay)) {

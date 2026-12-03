@@ -1,17 +1,17 @@
 #include "cesium/omniverse/CesiumIonServerManager.h"
 
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CesiumIonSession.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ISubsystem.h"
+#include "cesium/omniverse/OmniData.h"
+#include "cesium/omniverse/OmniIonRasterOverlay.h"
+#include "cesium/omniverse/OmniIonServer.h"
+#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/TokenTroubleshootingDetails.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdData.h"
-#include "cesium/omniverse/UsdIonRasterOverlay.h"
-#include "cesium/omniverse/UsdIonServer.h"
 #include "cesium/omniverse/UsdManager.h"
-#include "cesium/omniverse/UsdTileset.h"
 
 #include <CesiumIonClient/Connection.h>
 
@@ -104,7 +104,7 @@ void CesiumIonServerManager::updateAssetTroubleshootingDetails(
         });
 }
 
-UsdIonServer* CesiumIonServerManager::getCurrentIonServer() const {
+OmniIonServer* CesiumIonServerManager::getCurrentIonServer() const {
     const auto pData = _pContext->getUsdManager().getAssetRegistry().getFirstData();
 
     if (!pData) {

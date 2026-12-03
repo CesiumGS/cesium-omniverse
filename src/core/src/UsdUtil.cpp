@@ -1,10 +1,10 @@
 #include "cesium/omniverse/UsdUtil.h"
 
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/MathUtil.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdData.h"
-#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/OmniData.h"
+#include "cesium/omniverse/OmniGeoreference.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdScopedEdit.h"
 #include "cesium/omniverse/UsdTokens.h"

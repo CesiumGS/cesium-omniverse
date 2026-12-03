@@ -1,11 +1,10 @@
-#include "cesium/omniverse/UsdRasterOverlay.h"
-
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
+#include "cesium/omniverse/OmniIonServer.h"
+#include "cesium/omniverse/OmniRasterOverlay.h"
 #include "cesium/omniverse/RasterOverlaysInfo.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdIonServer.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
@@ -25,16 +24,16 @@
 
 namespace cesium::omniverse {
 
-UsdRasterOverlay::UsdRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
+OmniRasterOverlay::OmniRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
     : _pContext(pContext)
     , _pUsdManager(pUsdManager)
     , _path(path) {}
 
-const pxr::SdfPath& UsdRasterOverlay::getPath() const {
+const pxr::SdfPath& OmniRasterOverlay::getPath() const {
     return _path;
 }
 
-bool UsdRasterOverlay::getShowCreditsOnScreen() const {
+bool OmniRasterOverlay::getShowCreditsOnScreen() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return false;
@@ -46,7 +45,7 @@ bool UsdRasterOverlay::getShowCreditsOnScreen() const {
     return showCreditsOnScreen;
 }
 
-double UsdRasterOverlay::getAlpha() const {
+double OmniRasterOverlay::getAlpha() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 1.0;
@@ -58,7 +57,7 @@ double UsdRasterOverlay::getAlpha() const {
     return static_cast<double>(alpha);
 }
 
-float UsdRasterOverlay::getMaximumScreenSpaceError() const {
+float OmniRasterOverlay::getMaximumScreenSpaceError() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 2.0f;
@@ -70,7 +69,7 @@ float UsdRasterOverlay::getMaximumScreenSpaceError() const {
     return static_cast<float>(value);
 }
 
-int UsdRasterOverlay::getMaximumTextureSize() const {
+int OmniRasterOverlay::getMaximumTextureSize() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 2048;
@@ -82,7 +81,7 @@ int UsdRasterOverlay::getMaximumTextureSize() const {
     return static_cast<int>(value);
 }
 
-int UsdRasterOverlay::getMaximumSimultaneousTileLoads() const {
+int OmniRasterOverlay::getMaximumSimultaneousTileLoads() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 20;
@@ -94,7 +93,7 @@ int UsdRasterOverlay::getMaximumSimultaneousTileLoads() const {
     return static_cast<int>(value);
 }
 
-int UsdRasterOverlay::getSubTileCacheBytes() const {
+int OmniRasterOverlay::getSubTileCacheBytes() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 16777216;
@@ -106,7 +105,7 @@ int UsdRasterOverlay::getSubTileCacheBytes() const {
     return static_cast<int>(value);
 }
 
-OverlayRenderMethod UsdRasterOverlay::getOverlayRenderMethod() const {
+OverlayRenderMethod OmniRasterOverlay::getOverlayRenderMethod() const {
     const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return OverlayRenderMethod::OVERLAY;

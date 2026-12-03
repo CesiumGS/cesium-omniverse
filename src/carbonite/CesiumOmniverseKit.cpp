@@ -2,6 +2,7 @@
 
 #include "cesium/omniverse/CesiumOmniverseKit.h"
 
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CesiumIonServerManager.h"
 #include "cesium/omniverse/CesiumIonSession.h"
 #include "cesium/omniverse/Context.h"
@@ -10,11 +11,10 @@
 #include "cesium/omniverse/ISubsystem.h"
 #include "cesium/omniverse/KitSubsystem.h"
 #include "cesium/omniverse/KitUtil.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdData.h"
-#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/OmniData.h"
+#include "cesium/omniverse/OmniIonServer.h"
+#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/UsdManager.h"
-#include "cesium/omniverse/UsdTileset.h"
 #include "cesium/omniverse/UsdUtil.h"
 #include "cesium/omniverse/Viewport.h"
 

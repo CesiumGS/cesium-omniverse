@@ -1,8 +1,7 @@
-#include "cesium/omniverse/UsdCartographicPolygon.h"
-
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdGeoreference.h"
-#include "cesium/omniverse/UsdGlobeAnchor.h"
+#include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/OmniCartographicPolygon.h"
+#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/OmniGlobeAnchor.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
@@ -23,15 +22,15 @@
 
 namespace cesium::omniverse {
 
-UsdCartographicPolygon::UsdCartographicPolygon(UsdManager* pUsdManager, const pxr::SdfPath& path)
+OmniCartographicPolygon::OmniCartographicPolygon(UsdManager* pUsdManager, const pxr::SdfPath& path)
     : _pUsdManager(pUsdManager)
     , _path(path) {}
 
-const pxr::SdfPath& UsdCartographicPolygon::getPath() const {
+const pxr::SdfPath& OmniCartographicPolygon::getPath() const {
     return _path;
 }
 
-std::vector<CesiumGeospatial::Cartographic> UsdCartographicPolygon::getCartographics() const {
+std::vector<CesiumGeospatial::Cartographic> OmniCartographicPolygon::getCartographics() const {
     const auto pGlobeAnchor = _pUsdManager->getAssetRegistry().getGlobeAnchor(_path);
     if (!pGlobeAnchor) {
         return {};

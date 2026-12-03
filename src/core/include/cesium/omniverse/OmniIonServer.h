@@ -19,14 +19,14 @@ namespace cesium::omniverse {
 class CesiumIonSession;
 class UsdManager;
 
-class UsdIonServer {
+class OmniIonServer {
   public:
-    UsdIonServer(UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdIonServer() = default;
-    UsdIonServer(const UsdIonServer&) = delete;
-    UsdIonServer& operator=(const UsdIonServer&) = delete;
-    UsdIonServer(UsdIonServer&&) noexcept = default;
-    UsdIonServer& operator=(UsdIonServer&&) noexcept = default;
+    OmniIonServer(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniIonServer() = default;
+    OmniIonServer(const OmniIonServer&) = delete;
+    OmniIonServer& operator=(const OmniIonServer&) = delete;
+    OmniIonServer(OmniIonServer&&) noexcept = default;
+    OmniIonServer& operator=(OmniIonServer&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] std::string getIonServerUrl() const;

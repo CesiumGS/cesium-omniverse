@@ -1,10 +1,9 @@
-#include "cesium/omniverse/UsdIonRasterOverlay.h"
-
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/OmniIonRasterOverlay.h"
+#include "cesium/omniverse/OmniIonServer.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
@@ -26,10 +25,10 @@
 
 namespace cesium::omniverse {
 
-UsdIonRasterOverlay::UsdIonRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
-    : UsdRasterOverlay(pContext, pUsdManager, path) {}
+OmniIonRasterOverlay::OmniIonRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
+    : OmniRasterOverlay(pContext, pUsdManager, path) {}
 
-int64_t UsdIonRasterOverlay::getIonAssetId() const {
+int64_t OmniIonRasterOverlay::getIonAssetId() const {
     const auto cesiumIonRasterOverlay = UsdUtil::getCesiumIonRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonRasterOverlay)) {
         return 0;
@@ -41,7 +40,7 @@ int64_t UsdIonRasterOverlay::getIonAssetId() const {
     return ionAssetId;
 }
 
-CesiumIonClient::Token UsdIonRasterOverlay::getIonAccessToken() const {
+CesiumIonClient::Token OmniIonRasterOverlay::getIonAccessToken() const {
     const auto cesiumIonRasterOverlay = UsdUtil::getCesiumIonRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonRasterOverlay)) {
         return {};
@@ -71,7 +70,7 @@ CesiumIonClient::Token UsdIonRasterOverlay::getIonAccessToken() const {
     return pIonServer->getToken();
 }
 
-std::string UsdIonRasterOverlay::getIonApiUrl() const {
+std::string OmniIonRasterOverlay::getIonApiUrl() const {
     const auto ionServerPath = getResolvedIonServerPath();
 
     if (ionServerPath.IsEmpty()) {
@@ -87,7 +86,7 @@ std::string UsdIonRasterOverlay::getIonApiUrl() const {
     return pIonServer->getIonServerApiUrl();
 }
 
-pxr::SdfPath UsdIonRasterOverlay::getResolvedIonServerPath() const {
+pxr::SdfPath OmniIonRasterOverlay::getResolvedIonServerPath() const {
     const auto cesiumIonRasterOverlay = UsdUtil::getCesiumIonRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonRasterOverlay)) {
         return {};

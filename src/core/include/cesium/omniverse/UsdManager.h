@@ -16,7 +16,7 @@
 namespace cesium::omniverse {
 
 class Context;
-class UsdAssetRegistry;
+class AssetRegistry;
 class UsdNotificationHandler;
 
 class UsdManager {
@@ -33,8 +33,8 @@ class UsdManager {
     void onUsdStageChanged(int64_t usdStageId);
     void onUpdateFrame();
 
-    [[nodiscard]] const UsdAssetRegistry& getAssetRegistry() const;
-    [[nodiscard]] UsdAssetRegistry& getAssetRegistry();
+    [[nodiscard]] const AssetRegistry& getAssetRegistry() const;
+    [[nodiscard]] AssetRegistry& getAssetRegistry();
 
     [[nodiscard]] const pxr::UsdStageWeakPtr& getUsdStage() const;
     [[nodiscard]] pxr::UsdStageWeakPtr& getUsdStage();
@@ -45,7 +45,7 @@ class UsdManager {
     Context* _pContext;
 
     std::unique_ptr<UsdNotificationHandler> _pUsdNotificationHandler;
-    std::unique_ptr<UsdAssetRegistry> _pAssetRegistry;
+    std::unique_ptr<AssetRegistry> _pAssetRegistry;
 
     pxr::UsdStageWeakPtr _pUsdStage;
     int64_t _usdStageId{0};

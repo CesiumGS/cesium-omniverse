@@ -23,14 +23,14 @@ namespace cesium::omniverse {
 
 class UsdManager;
 
-class UsdGeoreference {
+class OmniGeoreference {
   public:
-    UsdGeoreference(UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdGeoreference() = default;
-    UsdGeoreference(const UsdGeoreference&) = delete;
-    UsdGeoreference& operator=(const UsdGeoreference&) = delete;
-    UsdGeoreference(UsdGeoreference&&) noexcept = default;
-    UsdGeoreference& operator=(UsdGeoreference&&) noexcept = default;
+    OmniGeoreference(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniGeoreference() = default;
+    OmniGeoreference(const OmniGeoreference&) = delete;
+    OmniGeoreference& operator=(const OmniGeoreference&) = delete;
+    OmniGeoreference(OmniGeoreference&&) noexcept = default;
+    OmniGeoreference& operator=(OmniGeoreference&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] CesiumGeospatial::Cartographic getOrigin() const;

@@ -25,14 +25,14 @@ namespace cesium::omniverse {
 class Context;
 class UsdManager;
 
-class UsdGlobeAnchor {
+class OmniGlobeAnchor {
   public:
-    UsdGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdGlobeAnchor();
-    UsdGlobeAnchor(const UsdGlobeAnchor&) = delete;
-    UsdGlobeAnchor& operator=(const UsdGlobeAnchor&) = delete;
-    UsdGlobeAnchor(UsdGlobeAnchor&&) noexcept = default;
-    UsdGlobeAnchor& operator=(UsdGlobeAnchor&&) noexcept = default;
+    OmniGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniGlobeAnchor();
+    OmniGlobeAnchor(const OmniGlobeAnchor&) = delete;
+    OmniGlobeAnchor& operator=(const OmniGlobeAnchor&) = delete;
+    OmniGlobeAnchor(OmniGlobeAnchor&&) noexcept = default;
+    OmniGlobeAnchor& operator=(OmniGlobeAnchor&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] bool getDetectTransformChanges() const;

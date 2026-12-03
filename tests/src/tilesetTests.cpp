@@ -2,9 +2,9 @@
 
 #include "testUtils.h"
 
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/OmniTileset.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #ifdef CESIUM_OMNI_MSVC

@@ -21,14 +21,14 @@ namespace cesium::omniverse {
 
 class UsdManager;
 
-class UsdEllipsoid {
+class OmniEllipsoid {
   public:
-    UsdEllipsoid(UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdEllipsoid() = default;
-    UsdEllipsoid(const UsdEllipsoid&) = delete;
-    UsdEllipsoid& operator=(const UsdEllipsoid&) = delete;
-    UsdEllipsoid(UsdEllipsoid&&) noexcept = default;
-    UsdEllipsoid& operator=(UsdEllipsoid&&) noexcept = default;
+    OmniEllipsoid(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniEllipsoid() = default;
+    OmniEllipsoid(const OmniEllipsoid&) = delete;
+    OmniEllipsoid& operator=(const OmniEllipsoid&) = delete;
+    OmniEllipsoid(OmniEllipsoid&&) noexcept = default;
+    OmniEllipsoid& operator=(OmniEllipsoid&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] CesiumGeospatial::Ellipsoid getEllipsoid() const;

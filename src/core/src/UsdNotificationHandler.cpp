@@ -5,24 +5,28 @@
 #undef OPAQUE
 #endif
 
+#include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/CesiumAssetRegistry.h"
+#include "cesium/omniverse/CesiumIonRasterOverlay.h"
+#include "cesium/omniverse/CesiumRasterOverlay.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdCartographicPolygon.h"
-#include "cesium/omniverse/UsdEllipsoid.h"
-#include "cesium/omniverse/UsdGeoreference.h"
-#include "cesium/omniverse/UsdGlobeAnchor.h"
-#include "cesium/omniverse/UsdIonRasterOverlay.h"
-#include "cesium/omniverse/UsdIonServer.h"
-#include "cesium/omniverse/UsdPolygonRasterOverlay.h"
-#include "cesium/omniverse/UsdRasterOverlay.h"
-#include "cesium/omniverse/UsdTileMapServiceRasterOverlay.h"
-#include "cesium/omniverse/UsdTileset.h"
+#include "cesium/omniverse/OmniCartographicPolygon.h"
+#include "cesium/omniverse/OmniEllipsoid.h"
+#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/OmniGlobeAnchor.h"
+#include "cesium/omniverse/OmniIonRasterOverlay.h"
+#include "cesium/omniverse/OmniIonServer.h"
+#include "cesium/omniverse/OmniPolygonRasterOverlay.h"
+#include "cesium/omniverse/OmniRasterOverlay.h"
+#include "cesium/omniverse/OmniTileMapServiceRasterOverlay.h"
+#include "cesium/omniverse/OmniTileset.h"
+#include "cesium/omniverse/OmniWebMapServiceRasterOverlay.h"
+#include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/UsdUtil.h"
-#include "cesium/omniverse/UsdWebMapServiceRasterOverlay.h"
-#include "cesium/omniverse/UsdWebMapTileServiceRasterOverlay.h"
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
@@ -55,38 +59,48 @@ bool isPrimOrDescendant(const pxr::SdfPath& descendantPath, const pxr::SdfPath& 
     return false;
 }
 
-void updateRasterOverlayBindings(const UsdManager& usdManager, const pxr::SdfPath& rasterOverlayPath) {
+void updateRasterOverlayBindings(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& rasterOverlayPath) {
     const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
 
-    // TODO: there needs to be some linkage between UsdTileset and OmniTileset
-    // Should it be path or id based?
-    // Or should the USD have pointer linkage?
-    // Does UsdManager really have to have vectors of everything or should it just rely on usd functionality for that?
-
     // Update tilesets that reference this raster overlay
     for (const auto& pTileset : tilesets) {
         if (CppUtil::contains(pTileset->getRasterOverlayPaths(), rasterOverlayPath)) {
-            pTileset->reload();
+            CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+            if (pCesiumTileset) {
+                pCesiumTileset->reload();
+            }
         }
     }
 }
 
-void updateRasterOverlayBindingsAlpha(const Context& context, const pxr::SdfPath& rasterOverlayPath) {
-    const auto& tilesets = context.getAssetRegistry().getTilesets();
+void updateRasterOverlayBindingsAlpha(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& rasterOverlayPath) {
+    const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
 
     // Update tilesets that reference this raster overlay
     for (const auto& pTileset : tilesets) {
         if (CppUtil::contains(pTileset->getRasterOverlayPaths(), rasterOverlayPath)) {
-            pTileset->updateRasterOverlayAlpha(rasterOverlayPath);
+            CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+            if (pCesiumTileset) {
+                pCesiumTileset->updateRasterOverlayAlpha(rasterOverlayPath);
+            }
         }
     }
 }
 
-void updateIonServerBindings(const Context& context) {
+void updateIonServerBindings(const Context& context, const UsdManager& usdManager) {
     // Update all tilesets. Some tilesets may have referenced this ion server implicitly.
-    const auto& tilesets = context.getAssetRegistry().getTilesets();
+    const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
     for (const auto& pTileset : tilesets) {
-        pTileset->reload();
+        CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+        if (pCesiumTileset) {
+            pCesiumTileset->reload();
+        }
     }
 
     // Update all raster overlays. Some raster overlays may have referenced this ion server implicitly.
@@ -97,48 +111,63 @@ void updateIonServerBindings(const Context& context) {
     }
 }
 
-void updateCartographicPolygonBindings(const Context& context, const pxr::SdfPath& cartographicPolygonPath) {
+void updateCartographicPolygonBindings(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& cartographicPolygonPath) {
     // Update polygon raster overlays that reference this cartographic polygon
-    const auto& polygonRasterOverlays = context.getAssetRegistry().getPolygonRasterOverlays();
+    const auto& polygonRasterOverlays = usdManager.getAssetRegistry().getPolygonRasterOverlays();
     for (const auto& pPolygonRasterOverlay : polygonRasterOverlays) {
         const auto paths = pPolygonRasterOverlay->getCartographicPolygonPaths();
         if (CppUtil::contains(paths, cartographicPolygonPath)) {
-            pPolygonRasterOverlay->reload();
-            updateRasterOverlayBindings(context, pPolygonRasterOverlay->getPath());
+            CesiumRasterOverlay* pCesiumRasterOverlay =
+                context.getAssetRegistry().getRasterOverlay(pPolygonRasterOverlay->getPath());
+
+            if (pCesiumRasterOverlay) {
+                pCesiumRasterOverlay->reload();
+            }
+
+            updateRasterOverlayBindings(context, usdManager, pPolygonRasterOverlay->getPath());
         }
     }
 }
 
-void updateGlobeAnchorBindings(const Context& context, const pxr::SdfPath& globeAnchorPath) {
+void updateGlobeAnchorBindings(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& globeAnchorPath) {
     // Don't need to update tilesets. Globe anchor changes are handled automatically in the update loop.
 
-    if (context.getAssetRegistry().getCartographicPolygon(globeAnchorPath)) {
+    if (usdManager.getAssetRegistry().getCartographicPolygon(globeAnchorPath)) {
         // Update cartographic polygon that this globe anchor is attached to
-        updateCartographicPolygonBindings(context, globeAnchorPath);
+        updateCartographicPolygonBindings(context, usdManager, globeAnchorPath);
     }
 }
 
-void updateGeoreferenceBindings(const Context& context, bool reloadTilesets) {
+void updateGeoreferenceBindings(const Context& context, const UsdManager& usdManager, bool reloadTilesets) {
     // reloadTilesets is only true if the ellipsoid changed (or may have changed).
     // Other georeference changes are handled automatically in the update loop.
     if (reloadTilesets) {
         // Update all tilesets. Some tilesets may have referenced this georeference implicitly.
-        const auto& tilesets = context.getAssetRegistry().getTilesets();
+        const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
         for (const auto& pTileset : tilesets) {
-            pTileset->reload();
+            OmniTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+            if (pCesiumTileset) {
+                pCesiumTileset->reload();
+            }
         }
     }
 
     // Update all globe anchors. Some globe anchors may have referenced this georeference implicitly.
-    const auto& globeAnchors = context.getAssetRegistry().getGlobeAnchors();
+    const auto& globeAnchors = usdManager.getAssetRegistry().getGlobeAnchors();
     for (const auto& pGlobeAnchor : globeAnchors) {
         pGlobeAnchor->updateByGeoreference();
-        updateGlobeAnchorBindings(context, pGlobeAnchor->getPath());
+        updateGlobeAnchorBindings(context, usdManager, pGlobeAnchor->getPath());
     }
 }
 
-void updateEllipsoidBindings(const Context& context, const pxr::SdfPath& ellipsoidPath) {
-    const auto& georeferences = context.getAssetRegistry().getGeoreferences();
+void updateEllipsoidBindings(const Context& context, const UsdManager& usdManager, const pxr::SdfPath& ellipsoidPath) {
+    const auto& georeferences = usdManager.getAssetRegistry().getGeoreferences();
 
     // Update georeferences that reference this ellipsoid
     for (const auto& pGeoreference : georeferences) {

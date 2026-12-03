@@ -21,14 +21,14 @@ namespace cesium::omniverse {
 
 class UsdManager;
 
-class UsdCartographicPolygon {
+class OmniCartographicPolygon {
   public:
-    UsdCartographicPolygon(UsdManager* pUsdManager, const pxr::SdfPath& path);
-    ~UsdCartographicPolygon() = default;
-    UsdCartographicPolygon(const UsdCartographicPolygon&) = delete;
-    UsdCartographicPolygon& operator=(const UsdCartographicPolygon&) = delete;
-    UsdCartographicPolygon(UsdCartographicPolygon&&) noexcept = default;
-    UsdCartographicPolygon& operator=(UsdCartographicPolygon&&) noexcept = default;
+    OmniCartographicPolygon(UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniCartographicPolygon() = default;
+    OmniCartographicPolygon(const OmniCartographicPolygon&) = delete;
+    OmniCartographicPolygon& operator=(const OmniCartographicPolygon&) = delete;
+    OmniCartographicPolygon(OmniCartographicPolygon&&) noexcept = default;
+    OmniCartographicPolygon& operator=(OmniCartographicPolygon&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
     [[nodiscard]] std::vector<CesiumGeospatial::Cartographic> getCartographics() const;

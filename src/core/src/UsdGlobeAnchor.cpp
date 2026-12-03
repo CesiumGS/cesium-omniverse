@@ -1,11 +1,10 @@
-#include "cesium/omniverse/UsdGlobeAnchor.h"
-
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/MathUtil.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdGeoreference.h"
+#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/OmniGlobeAnchor.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/UsdUtil.h"
@@ -44,7 +43,7 @@
 
 namespace cesium::omniverse {
 
-UsdGlobeAnchor::UsdGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
+OmniGlobeAnchor::OmniGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
     : _pContext(pContext)
     , _pUsdManager(pUsdManager)
     , _path(path) {
@@ -52,13 +51,13 @@ UsdGlobeAnchor::UsdGlobeAnchor(Context* pContext, UsdManager* pUsdManager, const
     initialize();
 }
 
-UsdGlobeAnchor::~UsdGlobeAnchor() = default;
+OmniGlobeAnchor::~OmniGlobeAnchor() = default;
 
-const pxr::SdfPath& UsdGlobeAnchor::getPath() const {
+const pxr::SdfPath& OmniGlobeAnchor::getPath() const {
     return _path;
 }
 
-bool UsdGlobeAnchor::getDetectTransformChanges() const {
+bool OmniGlobeAnchor::getDetectTransformChanges() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return true;
@@ -70,7 +69,7 @@ bool UsdGlobeAnchor::getDetectTransformChanges() const {
     return detectTransformChanges;
 }
 
-bool UsdGlobeAnchor::getAdjustOrientation() const {
+bool OmniGlobeAnchor::getAdjustOrientation() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return true;
@@ -82,7 +81,7 @@ bool UsdGlobeAnchor::getAdjustOrientation() const {
     return adjustOrientation;
 }
 
-pxr::SdfPath UsdGlobeAnchor::getResolvedGeoreferencePath() const {
+pxr::SdfPath OmniGlobeAnchor::getResolvedGeoreferencePath() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return {};
@@ -104,7 +103,7 @@ pxr::SdfPath UsdGlobeAnchor::getResolvedGeoreferencePath() const {
     return {};
 }
 
-void UsdGlobeAnchor::updateByEcefPosition() {
+void OmniGlobeAnchor::updateByEcefPosition() {
     initialize();
 
     if (!isAnchorValid()) {
@@ -130,7 +129,7 @@ void UsdGlobeAnchor::updateByEcefPosition() {
     finalize();
 }
 
-void UsdGlobeAnchor::updateByGeographicCoordinates() {
+void OmniGlobeAnchor::updateByGeographicCoordinates() {
     initialize();
 
     if (!isAnchorValid()) {
@@ -158,7 +157,7 @@ void UsdGlobeAnchor::updateByGeographicCoordinates() {
     finalize();
 }
 
-void UsdGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
+void OmniGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
     initialize();
 
     if (!isAnchorValid()) {
@@ -209,7 +208,7 @@ void UsdGlobeAnchor::updateByPrimLocalTransform(bool resetOrientation) {
     finalize();
 }
 
-void UsdGlobeAnchor::updateByGeoreference() {
+void OmniGlobeAnchor::updateByGeoreference() {
     initialize();
 
     if (!isAnchorValid()) {
@@ -219,7 +218,7 @@ void UsdGlobeAnchor::updateByGeoreference() {
     finalize();
 }
 
-bool UsdGlobeAnchor::isAnchorValid() const {
+bool OmniGlobeAnchor::isAnchorValid() const {
     const auto georeferencePath = getResolvedGeoreferencePath();
 
     if (georeferencePath.IsEmpty()) {
@@ -254,7 +253,7 @@ bool UsdGlobeAnchor::isAnchorValid() const {
     return true;
 }
 
-void UsdGlobeAnchor::initialize() {
+void OmniGlobeAnchor::initialize() {
     if (!isAnchorValid()) {
         _pAnchor = nullptr;
         return;
@@ -302,13 +301,13 @@ void UsdGlobeAnchor::initialize() {
     finalize();
 }
 
-void UsdGlobeAnchor::finalize() {
+void OmniGlobeAnchor::finalize() {
     savePrimLocalToEcefTranslation();
     saveGeographicCoordinates();
     savePrimLocalTransform();
 }
 
-glm::dvec3 UsdGlobeAnchor::getPrimLocalToEcefTranslation() const {
+glm::dvec3 OmniGlobeAnchor::getPrimLocalToEcefTranslation() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return {0.0, 0.0, 0.0};
@@ -320,7 +319,7 @@ glm::dvec3 UsdGlobeAnchor::getPrimLocalToEcefTranslation() const {
     return UsdUtil::usdToGlmVector(primLocalToEcefTranslation);
 }
 
-CesiumGeospatial::Cartographic UsdGlobeAnchor::getGeographicCoordinates() const {
+CesiumGeospatial::Cartographic OmniGlobeAnchor::getGeographicCoordinates() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return {0.0, 0.0, 0.0};
@@ -337,7 +336,7 @@ CesiumGeospatial::Cartographic UsdGlobeAnchor::getGeographicCoordinates() const 
     return {glm::radians(longitude), glm::radians(latitude), height};
 }
 
-glm::dvec3 UsdGlobeAnchor::getPrimLocalTranslation() const {
+glm::dvec3 OmniGlobeAnchor::getPrimLocalTranslation() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
@@ -348,7 +347,7 @@ glm::dvec3 UsdGlobeAnchor::getPrimLocalTranslation() const {
     return UsdUtil::getTranslate(xformOps.value().translateOp);
 }
 
-glm::dvec3 UsdGlobeAnchor::getPrimLocalRotation() const {
+glm::dvec3 OmniGlobeAnchor::getPrimLocalRotation() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
@@ -366,7 +365,7 @@ glm::dvec3 UsdGlobeAnchor::getPrimLocalRotation() const {
     return glm::radians(UsdUtil::getRotate(rotateOrOrientOp));
 }
 
-glm::dquat UsdGlobeAnchor::getPrimLocalOrientation() const {
+glm::dquat OmniGlobeAnchor::getPrimLocalOrientation() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
@@ -384,7 +383,7 @@ glm::dquat UsdGlobeAnchor::getPrimLocalOrientation() const {
     return UsdUtil::getOrient(rotateOrOrientOp);
 }
 
-glm::dvec3 UsdGlobeAnchor::getPrimLocalScale() const {
+glm::dvec3 OmniGlobeAnchor::getPrimLocalScale() const {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     const auto xformable = pxr::UsdGeomXformable(cesiumGlobeAnchor);
     if (!UsdUtil::isSchemaValid(xformable)) {
@@ -395,7 +394,7 @@ glm::dvec3 UsdGlobeAnchor::getPrimLocalScale() const {
     return UsdUtil::getScale(xformOps.value().scaleOp);
 }
 
-void UsdGlobeAnchor::savePrimLocalToEcefTranslation() {
+void OmniGlobeAnchor::savePrimLocalToEcefTranslation() {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return;
@@ -409,7 +408,7 @@ void UsdGlobeAnchor::savePrimLocalToEcefTranslation() {
     cesiumGlobeAnchor.GetPositionAttr().Set(UsdUtil::glmToUsdVector(primLocalToEcefTranslation));
 }
 
-void UsdGlobeAnchor::saveGeographicCoordinates() {
+void OmniGlobeAnchor::saveGeographicCoordinates() {
     const auto cesiumGlobeAnchor = UsdUtil::getCesiumGlobeAnchor(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumGlobeAnchor)) {
         return;
@@ -431,7 +430,7 @@ void UsdGlobeAnchor::saveGeographicCoordinates() {
     cesiumGlobeAnchor.GetAnchorHeightAttr().Set(cartographic->height);
 }
 
-void UsdGlobeAnchor::savePrimLocalTransform() {
+void OmniGlobeAnchor::savePrimLocalTransform() {
     // Ideally we would just use UsdGeomXformableAPI to set translation, rotation, scale, but this doesn't
     // work when rotation and scale properties are double precision, which is common in Usdverse.
 

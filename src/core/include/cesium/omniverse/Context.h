@@ -27,11 +27,11 @@ class ICacheDatabase;
 
 namespace cesium::omniverse {
 
-class AssetRegistry;
 class CesiumIonServerManager;
 class CesiumIonSessionManager;
 class ISubsystem;
 class ILogger;
+class CesiumAssetRegistry;
 class TaskProcessor;
 class UsdManager;
 struct RenderStatistics;
@@ -53,6 +53,8 @@ class Context {
     [[nodiscard]] std::shared_ptr<CesiumAsync::IAssetAccessor> getAssetAccessor() const;
     [[nodiscard]] std::shared_ptr<CesiumUtility::CreditSystem> getCreditSystem() const;
     [[nodiscard]] std::shared_ptr<ILogger> getLogger() const;
+    [[nodiscard]] const CesiumAssetRegistry& getAssetRegistry() const;
+    [[nodiscard]] CesiumAssetRegistry& getAssetRegistry();
     [[nodiscard]] const CesiumIonSessionManager& getCesiumIonSessionManager() const;
     [[nodiscard]] CesiumIonSessionManager& getCesiumIonSessionManager();
     [[nodiscard]] const CesiumIonServerManager& getCesiumIonServerManager() const;
@@ -83,7 +85,6 @@ class Context {
     std::unique_ptr<UsdManager> _pUsdManager;
 
     int64_t _contextId;
-
 };
 
 } // namespace cesium::omniverse

@@ -1,11 +1,10 @@
-#include "cesium/omniverse/UsdPolygonRasterOverlay.h"
-
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdCartographicPolygon.h"
-#include "cesium/omniverse/UsdGeoreference.h"
-#include "cesium/omniverse/UsdGlobeAnchor.h"
+#include "cesium/omniverse/OmniCartographicPolygon.h"
+#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/OmniGlobeAnchor.h"
+#include "cesium/omniverse/OmniPolygonRasterOverlay.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
@@ -25,10 +24,10 @@
 
 namespace cesium::omniverse {
 
-UsdPolygonRasterOverlay::UsdPolygonRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
-    : UsdRasterOverlay(pContext, pUsdManager, path) {}
+OmniPolygonRasterOverlay::OmniPolygonRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
+    : OmniRasterOverlay(pContext, pUsdManager, path) {}
 
-std::vector<pxr::SdfPath> UsdPolygonRasterOverlay::getCartographicPolygonPaths() const {
+std::vector<pxr::SdfPath> OmniPolygonRasterOverlay::getCartographicPolygonPaths() const {
     const auto cesiumPolygonRasterOverlay = UsdUtil::getCesiumPolygonRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumPolygonRasterOverlay)) {
         return {};
@@ -40,7 +39,7 @@ std::vector<pxr::SdfPath> UsdPolygonRasterOverlay::getCartographicPolygonPaths()
     return targets;
 }
 
-bool UsdPolygonRasterOverlay::getInvertSelection() const {
+bool OmniPolygonRasterOverlay::getInvertSelection() const {
     const auto cesiumPolygonRasterOverlay = UsdUtil::getCesiumPolygonRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumPolygonRasterOverlay)) {
         return false;
@@ -52,7 +51,7 @@ bool UsdPolygonRasterOverlay::getInvertSelection() const {
     return invertSelection;
 }
 
-bool UsdPolygonRasterOverlay::getExcludeSelectedTiles() const {
+bool OmniPolygonRasterOverlay::getExcludeSelectedTiles() const {
     auto cesiumPolygonRasterOverlay = UsdUtil::getCesiumPolygonRasterOverlay(_pUsdManager->getUsdStage(), _path);
     bool excludeSelectedTiles;
     cesiumPolygonRasterOverlay.GetExcludeSelectedTilesAttr().Get(&excludeSelectedTiles);

@@ -1,0 +1,21 @@
+#pragma once
+
+#include "cesium/omniverse/UsdManager.h"
+#include "cesium/omniverse/OmniRasterOverlay.h"
+
+namespace cesium::omniverse {
+
+class OmniPolygonRasterOverlay final : public OmniRasterOverlay {
+  public:
+    OmniPolygonRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
+    ~OmniPolygonRasterOverlay() override = default;
+    OmniPolygonRasterOverlay(const OmniPolygonRasterOverlay&) = delete;
+    OmniPolygonRasterOverlay& operator=(const OmniPolygonRasterOverlay&) = delete;
+    OmniPolygonRasterOverlay(OmniPolygonRasterOverlay&&) noexcept = default;
+    OmniPolygonRasterOverlay& operator=(OmniPolygonRasterOverlay&&) noexcept = default;
+
+    [[nodiscard]] std::vector<pxr::SdfPath> getCartographicPolygonPaths() const;
+    [[nodiscard]] bool getInvertSelection() const;
+    [[nodiscard]] bool getExcludeSelectedTiles() const;
+};
+} // namespace cesium::omniverse

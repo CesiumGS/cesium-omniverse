@@ -1,4 +1,4 @@
-#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/OmniIonServer.h"
 
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
@@ -18,15 +18,15 @@
 
 namespace cesium::omniverse {
 
-UsdIonServer::UsdIonServer(UsdManager* pUsdManager, const pxr::SdfPath& path)
+OmniIonServer::OmniIonServer(UsdManager* pUsdManager, const pxr::SdfPath& path)
     : _pUsdManager(pUsdManager)
     , _path(path) {}
 
-const pxr::SdfPath& UsdIonServer::getPath() const {
+const pxr::SdfPath& OmniIonServer::getPath() const {
     return _path;
 }
 
-std::string UsdIonServer::getIonServerUrl() const {
+std::string OmniIonServer::getIonServerUrl() const {
     const auto cesiumIonServer = UsdUtil::getCesiumIonServer(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonServer)) {
         return "";
@@ -38,7 +38,7 @@ std::string UsdIonServer::getIonServerUrl() const {
     return ionServerUrl;
 }
 
-std::string UsdIonServer::getIonServerApiUrl() const {
+std::string OmniIonServer::getIonServerApiUrl() const {
     const auto cesiumIonServer = UsdUtil::getCesiumIonServer(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonServer)) {
         return "";
@@ -50,7 +50,7 @@ std::string UsdIonServer::getIonServerApiUrl() const {
     return ionServerApiUrl;
 }
 
-int64_t UsdIonServer::getIonServerApplicationId() const {
+int64_t OmniIonServer::getIonServerApplicationId() const {
     const auto cesiumIonServer = UsdUtil::getCesiumIonServer(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonServer)) {
         return 0;
@@ -62,7 +62,7 @@ int64_t UsdIonServer::getIonServerApplicationId() const {
     return ionServerApplicationId;
 }
 
-CesiumIonClient::Token UsdIonServer::getToken() const {
+CesiumIonClient::Token OmniIonServer::getToken() const {
     const auto cesiumIonServer = UsdUtil::getCesiumIonServer(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonServer)) {
         return {};
@@ -81,7 +81,7 @@ CesiumIonClient::Token UsdIonServer::getToken() const {
     return t;
 }
 
-void UsdIonServer::setToken(const CesiumIonClient::Token& token) {
+void OmniIonServer::setToken(const CesiumIonClient::Token& token) {
     const auto cesiumIonServer = UsdUtil::getCesiumIonServer(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumIonServer)) {
         return;

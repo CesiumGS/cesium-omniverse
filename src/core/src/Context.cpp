@@ -1,5 +1,6 @@
 #include "cesium/omniverse/Context.h"
 
+#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CertificateAuthorityPaths.h"
 #include "cesium/omniverse/CesiumIonServerManager.h"
 #include "cesium/omniverse/CesiumIonSessionManager.h"
@@ -7,11 +8,10 @@
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/ISettings.h"
 #include "cesium/omniverse/ISubsystem.h"
+#include "cesium/omniverse/OmniData.h"
 #include "cesium/omniverse/RenderStatistics.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
 #include "cesium/omniverse/TaskProcessor.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdData.h"
 #include "cesium/omniverse/UsdManager.h"
 
 #ifdef CESIUM_OMNI_MSVC
