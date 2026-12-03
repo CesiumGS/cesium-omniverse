@@ -1,11 +1,20 @@
 #include "cesium/omniverse/UsdNotificationHandler.h"
 
+#include "cesium/omniverse/CesiumRasterOverlay.h"
+#include "cesium/omniverse/GltfUtil.h"
+
+#include <CesiumRasterOverlays/RasterOverlay.h>
+
 #ifdef CESIUM_OMNI_MSVC
 #pragma push_macro("OPAQUE")
 #undef OPAQUE
 #endif
 
 #include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/CesiumAssetRegistry.h"
+#include "cesium/omniverse/CesiumIonRasterOverlay.h"
+#include "cesium/omniverse/CesiumPolygonRasterOverlay.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/ISubsystem.h"
@@ -21,8 +30,11 @@
 #include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/OmniWebMapServiceRasterOverlay.h"
 #include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/UsdUtil.h"
+
+#include <Cesium3DTilesSelection/TilesetOptions.h>
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
@@ -55,108 +67,325 @@ bool isPrimOrDescendant(const pxr::SdfPath& descendantPath, const pxr::SdfPath& 
     return false;
 }
 
-void updateRasterOverlayBindings(const Context& context, const pxr::SdfPath& rasterOverlayPath) {
-    const auto& tilesets = context.getAssetRegistry().getTilesets();
+CesiumRasterOverlays::RasterOverlayOptions getRasterOverlayOptions(const OmniRasterOverlay& rasterOverlay) {
+    CesiumRasterOverlays::RasterOverlayOptions options;
+
+    options.showCreditsOnScreen = rasterOverlay.getShowCreditsOnScreen();
+    options.maximumScreenSpaceError = rasterOverlay.getMaximumScreenSpaceError();
+    options.maximumTextureSize = rasterOverlay.getMaximumTextureSize();
+    options.maximumSimultaneousTileLoads = rasterOverlay.getMaximumSimultaneousTileLoads();
+    options.subTileCacheBytes = rasterOverlay.getSubTileCacheBytes();
+    options.ellipsoid = rasterOverlay.getEllipsoid();
+    options.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
+
+    return options;
+}
+
+void reloadIonRasterOverlay(const Context& context, const OmniIonRasterOverlay& rasterOverlay) {
+    CesiumIonRasterOverlay* pCesiumIonRasterOverlay =
+        context.getAssetRegistry().getIonRasterOverlay(rasterOverlay.getPath());
+
+    if (!pCesiumIonRasterOverlay) {
+        return;
+    }
+
+    int64_t ionAssetId = rasterOverlay.getIonAssetId();
+    CesiumIonClient::Token ionAccessToken = rasterOverlay.getIonAccessToken();
+    std::string ionApiUrl = rasterOverlay.getIonApiUrl();
+    CesiumRasterOverlays::RasterOverlayOptions options = getRasterOverlayOptions(rasterOverlay);
+
+    pCesiumIonRasterOverlay->reload(ionAssetId, ionAccessToken, ionApiUrl, options);
+}
+
+void reloadPolygonRasterOverlay(
+    const Context& context,
+    const UsdManager& usdManager,
+    const OmniPolygonRasterOverlay& rasterOverlay) {
+    CesiumPolygonRasterOverlay* pCesiumPolygonRasterOverlay =
+        context.getAssetRegistry().getPolygonRasterOverlay(rasterOverlay.getPath());
+
+    if (!pCesiumPolygonRasterOverlay) {
+        return;
+    }
+
+    const auto cartographicPolygonPaths = rasterOverlay.getCartographicPolygonPaths();
+
+    if (cartographicPolygonPaths.empty()) {
+        return;
+    }
+
+    std::vector<CesiumGeospatial::CartographicPolygon> polygons;
+    polygons.reserve(cartographicPolygonPaths.size());
+
+    const CesiumGeospatial::Ellipsoid* pEllipsoid = nullptr;
+
+    for (const auto& cartographicPolygonPath : cartographicPolygonPaths) {
+        const auto pCartographicPolygon = usdManager.getAssetRegistry().getCartographicPolygon(cartographicPolygonPath);
+        if (!pCartographicPolygon) {
+            continue;
+        }
+
+        polygons.push_back(pCartographicPolygon->getCartographicPolygon());
+
+        const auto& ellipsoid = pCartographicPolygon->getEllipsoid();
+
+        if (!pEllipsoid) {
+            pEllipsoid = &ellipsoid;
+        } else if (*pEllipsoid != ellipsoid) {
+            return; // All cartographic polygons must use the same ellipsoid
+        }
+    }
+
+    bool invertSelection = rasterOverlay.getInvertSelection();
+    bool excludeSelectedTiles = rasterOverlay.getExcludeSelectedTiles();
+
+    CesiumRasterOverlays::RasterOverlayOptions options = getRasterOverlayOptions(rasterOverlay);
+
+    pCesiumPolygonRasterOverlay->reload(polygons, *pEllipsoid, invertSelection, excludeSelectedTiles, options);
+}
+
+void reload
+
+void reloadRasterOverlay(const Context& context, const UsdManager& usdManager, const pxr::SdfPath& path) {
+    AssetType assetType = usdManager.getAssetRegistry().getAssetType(path);
+
+    const auto pIonRasterOverlay = usdManager.getAssetRegistry().getIonRasterOverlay(path);
+
+    if (pIonRasterOverlay) {
+        reloadIonRasterOverlay(context, *pIonRasterOverlay);
+        return;
+    }
+
+    const auto pPolygonRasterOverlay = usdManager.getAssetRegistry().getPolygonRasterOverlay(path);
+
+    if (pPolygonRasterOverlay) {
+        reloadPolygonRasterOverlay(context, usdManager, *pPolygonRasterOverlay);
+        return;
+    }
+
+    const auto pWebMapServiceRasterOverlay = usdManager.getAssetRegistry().getWebMapServiceRasterOverlay(path);
+
+    if (pWebMapServiceRasterOverlay) {
+        reload
+    }
+
+    CesiumRasterOverlay* pCesiumRasterOverlay = context.getAssetRegistry().getRasterOverlay(pRasterOverlay->getPath());
+
+    if (pCesiumRasterOverlay) {
+        rasterOverlays.push_back(pCesiumRasterOverlay->getNativeRasterOverlay());
+    }
+}
+
+void reloadTileset(const Context& context, const UsdManager& usdManager, const OmniTileset& tileset) {
+    CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(tileset.getPath());
+
+    if (!pCesiumTileset) {
+        return;
+    }
+
+    Cesium3DTilesSelection::TilesetOptions options;
+
+    options.maximumScreenSpaceError = tileset.getMaximumScreenSpaceError();
+    options.preloadAncestors = tileset.getPreloadAncestors();
+    options.preloadSiblings = tileset.getPreloadSiblings();
+    options.forbidHoles = tileset.getForbidHoles();
+    options.maximumSimultaneousTileLoads = tileset.getMaximumSimultaneousTileLoads();
+    options.maximumCachedBytes = static_cast<int64_t>(tileset.getMaximumCachedBytes());
+    options.loadingDescendantLimit = tileset.getLoadingDescendantLimit();
+    options.enableFrustumCulling = tileset.getEnableFrustumCulling();
+    options.enableFogCulling = tileset.getEnableFogCulling();
+    options.enforceCulledScreenSpaceError = tileset.getEnforceCulledScreenSpaceError();
+    options.culledScreenSpaceError = tileset.getCulledScreenSpaceError();
+    options.mainThreadLoadingTimeLimit = tileset.getMainThreadLoadingTimeLimit();
+    options.showCreditsOnScreen = tileset.getShowCreditsOnScreen();
+    options.ellipsoid = tileset.getEllipsoid();
+    options.contentOptions.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
+
+    TilesetSourceType sourceType = tileset.getSourceType();
+    std::string url = tileset.getUrl();
+    int64_t ionAssetId = tileset.getIonAssetId();
+    CesiumIonClient::Token ionAccessToken = tileset.getIonAccessToken();
+    std::string ionApiUrl = tileset.getIonApiUrl();
+
+    std::vector<pxr::SdfPath> rasterOverlayPaths = tileset.getRasterOverlayPaths();
+
+    std::vector<CesiumRasterOverlays::RasterOverlay*> rasterOverlays;
+    rasterOverlays.reserve(rasterOverlayPaths.size());
+
+    for (const pxr::SdfPath& rasterOverlayPath : rasterOverlayPaths) {
+        const auto pRasterOverlay = usdManager.getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+
+        if (!pRasterOverlay) {
+            continue;
+        }
+
+        // TODO: each type of RasterOverlay has a separate reload function
+
+        const auto pPolygonRasterOverlay =
+            context.getAssetRegistry().getPolygonRasterOverlay(pRasterOverlay->getPath());
+
+        if (pPolygonRasterOverlay) {
+            options.excluders.push_back(pPolygonRasterOverlay->getExcluder());
+        }
+
+        CesiumRasterOverlay* pCesiumRasterOverlay =
+            context.getAssetRegistry().getRasterOverlay(pRasterOverlay->getPath());
+
+        if (pCesiumRasterOverlay) {
+            rasterOverlays.push_back(pCesiumRasterOverlay->getNativeRasterOverlay());
+        }
+    }
+
+    pCesiumTileset->reload(sourceType, url, ionAssetId, ionAccessToken, ionApiUrl, rasterOverlays, options);
+}
+
+void updateRasterOverlayBindings(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& rasterOverlayPath) {
+    const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
 
     // Update tilesets that reference this raster overlay
     for (const auto& pTileset : tilesets) {
         if (CppUtil::contains(pTileset->getRasterOverlayPaths(), rasterOverlayPath)) {
-            pTileset->reload();
         }
     }
 }
 
-void updateRasterOverlayBindingsAlpha(const Context& context, const pxr::SdfPath& rasterOverlayPath) {
-    const auto& tilesets = context.getAssetRegistry().getTilesets();
+void updateRasterOverlayBindingsAlpha(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& rasterOverlayPath) {
+    const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
+
+    const auto pRasterOverlay = usdManager.getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+
+    if (!pRasterOverlay) {
+        return;
+    }
+
+    const auto alpha = glm::clamp(pRasterOverlay->getAlpha(), 0.0, 1.0);
 
     // Update tilesets that reference this raster overlay
     for (const auto& pTileset : tilesets) {
-        if (CppUtil::contains(pTileset->getRasterOverlayPaths(), rasterOverlayPath)) {
-            pTileset->updateRasterOverlayAlpha(rasterOverlayPath);
+        std::vector<pxr::SdfPath> rasterOverlayPaths = pTileset->getRasterOverlayPaths();
+
+        const auto rasterOverlayIndex = CppUtil::indexOf(rasterOverlayPaths, rasterOverlayPath);
+
+        if (rasterOverlayIndex == rasterOverlayPaths.size()) {
+            continue;
+        }
+
+        CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+        if (pCesiumTileset) {
+            pCesiumTileset->updateRasterOverlayAlpha(rasterOverlayIndex, alpha);
         }
     }
 }
 
-void updateIonServerBindings(const Context& context) {
+void updateIonServerBindings(const Context& context, const UsdManager& usdManager) {
     // Update all tilesets. Some tilesets may have referenced this ion server implicitly.
-    const auto& tilesets = context.getAssetRegistry().getTilesets();
+    const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
     for (const auto& pTileset : tilesets) {
-        pTileset->reload();
+        CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+        if (pCesiumTileset) {
+            pCesiumTileset->reload();
+        }
     }
 
-    // Update all raster overlays. Some raster overlays may have referenced this ion server implicitly.
-    const auto& ionRasterOverlays = context.getAssetRegistry().getIonRasterOverlays();
+    // Update all ion raster overlays. Some raster overlays may have referenced this ion server implicitly.
+    const auto& ionRasterOverlays = usdManager.getAssetRegistry().getIonRasterOverlays();
     for (const auto& pIonRasterOverlay : ionRasterOverlays) {
-        pIonRasterOverlay->reload();
-        updateRasterOverlayBindings(context, pIonRasterOverlay->getPath());
+        CesiumRasterOverlay* pCesiumRasterOverlay =
+            context.getAssetRegistry().getRasterOverlay(pIonRasterOverlay->getPath());
+        if (pCesiumRasterOverlay) {
+            pCesiumRasterOverlay->reload();
+        }
+
+        updateRasterOverlayBindings(context, usdManager, pIonRasterOverlay->getPath());
     }
 }
 
-void updateCartographicPolygonBindings(const Context& context, const pxr::SdfPath& cartographicPolygonPath) {
+void updateCartographicPolygonBindings(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& cartographicPolygonPath) {
     // Update polygon raster overlays that reference this cartographic polygon
-    const auto& polygonRasterOverlays = context.getAssetRegistry().getPolygonRasterOverlays();
+    const auto& polygonRasterOverlays = usdManager.getAssetRegistry().getPolygonRasterOverlays();
     for (const auto& pPolygonRasterOverlay : polygonRasterOverlays) {
         const auto paths = pPolygonRasterOverlay->getCartographicPolygonPaths();
         if (CppUtil::contains(paths, cartographicPolygonPath)) {
-            pPolygonRasterOverlay->reload();
-            updateRasterOverlayBindings(context, pPolygonRasterOverlay->getPath());
+            CesiumRasterOverlay* pCesiumPolygonRasterOverlay =
+                context.getAssetRegistry().getRasterOverlay(pPolygonRasterOverlay->getPath());
+            if (pCesiumPolygonRasterOverlay) {
+                pCesiumPolygonRasterOverlay->reload();
+            }
+
+            updateRasterOverlayBindings(context, usdManager, pPolygonRasterOverlay->getPath());
         }
     }
 }
 
-void updateGlobeAnchorBindings(const Context& context, const pxr::SdfPath& globeAnchorPath) {
+void updateGlobeAnchorBindings(
+    const Context& context,
+    const UsdManager& usdManager,
+    const pxr::SdfPath& globeAnchorPath) {
     // Don't need to update tilesets. Globe anchor changes are handled automatically in the update loop.
 
-    if (context.getAssetRegistry().getCartographicPolygon(globeAnchorPath)) {
+    if (usdManager.getAssetRegistry().getCartographicPolygon(globeAnchorPath)) {
         // Update cartographic polygon that this globe anchor is attached to
-        updateCartographicPolygonBindings(context, globeAnchorPath);
+        updateCartographicPolygonBindings(context, usdManager, globeAnchorPath);
     }
 }
 
-void updateGeoreferenceBindings(const Context& context, bool reloadTilesets) {
+void updateGeoreferenceBindings(const Context& context, const UsdManager& usdManager, bool reloadTilesets) {
     // reloadTilesets is only true if the ellipsoid changed (or may have changed).
     // Other georeference changes are handled automatically in the update loop.
     if (reloadTilesets) {
         // Update all tilesets. Some tilesets may have referenced this georeference implicitly.
-        const auto& tilesets = context.getAssetRegistry().getTilesets();
+        const auto& tilesets = usdManager.getAssetRegistry().getTilesets();
         for (const auto& pTileset : tilesets) {
-            pTileset->reload();
+            CesiumTileset* pCesiumTileset = context.getAssetRegistry().getTileset(pTileset->getPath());
+            if (pCesiumTileset) {
+                pCesiumTileset->reload();
+            }
         }
     }
 
     // Update all globe anchors. Some globe anchors may have referenced this georeference implicitly.
-    const auto& globeAnchors = context.getAssetRegistry().getGlobeAnchors();
+    const auto& globeAnchors = usdManager.getAssetRegistry().getGlobeAnchors();
     for (const auto& pGlobeAnchor : globeAnchors) {
         pGlobeAnchor->updateByGeoreference();
-        updateGlobeAnchorBindings(context, pGlobeAnchor->getPath());
+        updateGlobeAnchorBindings(context, usdManager, pGlobeAnchor->getPath());
     }
 }
 
-void updateEllipsoidBindings(const Context& context, const pxr::SdfPath& ellipsoidPath) {
-    const auto& georeferences = context.getAssetRegistry().getGeoreferences();
+void updateEllipsoidBindings(const Context& context, const UsdManager& usdManager, const pxr::SdfPath& ellipsoidPath) {
+    const auto& georeferences = usdManager.getAssetRegistry().getGeoreferences();
 
     // Update georeferences that reference this ellipsoid
     for (const auto& pGeoreference : georeferences) {
         if (pGeoreference->getEllipsoidPath() == ellipsoidPath) {
             pGeoreference->update();
-            updateGeoreferenceBindings(context, true);
+            updateGeoreferenceBindings(context, usdManager, true);
         }
     }
 }
 
-bool isFirstData(const Context& context, const pxr::SdfPath& dataPath) {
-    const auto pData = context.getAssetRegistry().getData(dataPath);
-    const auto pFirstData = context.getAssetRegistry().getFirstData();
+bool isFirstData(const UsdManager& usdManager, const pxr::SdfPath& dataPath) {
+    const auto pData = usdManager.getAssetRegistry().getData(dataPath);
+    const auto pFirstData = usdManager.getAssetRegistry().getFirstData();
 
     return pData && pData == pFirstData;
 }
 
 [[nodiscard]] bool processCesiumDataChanged(
     const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& dataPath,
     const std::vector<pxr::TfToken>& properties) {
 
-    if (!isFirstData(context, dataPath)) {
+    if (!isFirstData(usdManager, dataPath)) {
         return false;
     }
 
@@ -185,7 +414,7 @@ bool isFirstData(const Context& context, const pxr::SdfPath& dataPath) {
     }
 
     if (updateGeoreference) {
-        updateGeoreferenceBindings(context, true);
+        updateGeoreferenceBindings(context, usdManager, true);
     }
 
     return reloadStage;
@@ -193,9 +422,10 @@ bool isFirstData(const Context& context, const pxr::SdfPath& dataPath) {
 
 void processCesiumEllipsoidChanged(
     const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& ellipsoidPath,
     const std::vector<pxr::TfToken>& properties) {
-    const auto pEllipsoid = context.getAssetRegistry().getEllipsoid(ellipsoidPath);
+    const auto pEllipsoid = usdManager.getAssetRegistry().getEllipsoid(ellipsoidPath);
     if (!pEllipsoid) {
         return;
     }
@@ -211,15 +441,16 @@ void processCesiumEllipsoidChanged(
     // clang-format on
 
     if (updateBindings) {
-        updateEllipsoidBindings(context, ellipsoidPath);
+        updateEllipsoidBindings(context, usdManager, ellipsoidPath);
     }
 }
 
 void processCesiumGlobeAnchorChanged(
     const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& globeAnchorPath,
     const std::vector<pxr::TfToken>& properties) {
-    const auto pGlobeAnchor = context.getAssetRegistry().getGlobeAnchor(globeAnchorPath);
+    const auto pGlobeAnchor = usdManager.getAssetRegistry().getGlobeAnchor(globeAnchorPath);
     if (!pGlobeAnchor) {
         return;
     }
@@ -286,21 +517,27 @@ void processCesiumGlobeAnchorChanged(
     }
 
     if (updateBindings) {
-        updateGlobeAnchorBindings(context, globeAnchorPath);
+        updateGlobeAnchorBindings(context, usdManager, globeAnchorPath);
     }
 }
 
 void processCesiumTilesetChanged(
     const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& tilesetPath,
     const std::vector<pxr::TfToken>& properties) {
-    const auto pTileset = context.getAssetRegistry().getTileset(tilesetPath);
+    const auto pTileset = usdManager.getAssetRegistry().getTileset(tilesetPath);
     if (!pTileset) {
         return;
     }
 
+    const auto pCesiumTileset = context.getAssetRegistry().getTileset(tilesetPath);
+    if (!pCesiumTileset) {
+        return;
+    }
+
     // Process globe anchor API schema first
-    processCesiumGlobeAnchorChanged(context, tilesetPath, properties);
+    processCesiumGlobeAnchorChanged(context, usdManager, tilesetPath, properties);
 
     auto reload = false;
     auto updateTilesetOptions = false;
@@ -347,24 +584,30 @@ void processCesiumTilesetChanged(
     // clang-format on
 
     if (reload) {
-        pTileset->reload();
+        pCesiumTileset->reload();
     }
 
     if (updateTilesetOptions) {
-        pTileset->updateTilesetOptions();
+        pCesiumTileset->updateTilesetOptionsFromUsd(pTileset->createTilesetOptionsFromUsd());
     }
 
     if (updateDisplayColorAndOpacity) {
-        pTileset->updateDisplayColorAndOpacity();
+        pCesiumTileset->updateDisplayColorAndOpacity();
     }
 }
 
 void processCesiumRasterOverlayChanged(
     const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& rasterOverlayPath,
     const std::vector<pxr::TfToken>& properties) {
-    const auto pRasterOverlay = context.getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+    const auto pRasterOverlay = usdManager.getAssetRegistry().getRasterOverlay(rasterOverlayPath);
     if (!pRasterOverlay) {
+        return;
+    }
+
+    const auto pCesiumRasterOverlay = context.getAssetRegistry().getTileset(rasterOverlayPath);
+    if (!pCesiumRasterOverlay) {
         return;
     }
 
@@ -391,19 +634,19 @@ void processCesiumRasterOverlayChanged(
     }
 
     if (reload) {
-        pRasterOverlay->reload();
+        pCesiumRasterOverlay->reload();
     }
 
     if (updateBindings) {
-        updateRasterOverlayBindings(context, rasterOverlayPath);
+        updateRasterOverlayBindings(context, usdManager, rasterOverlayPath);
     }
 
     if (updateRasterOverlayAlpha) {
-        updateRasterOverlayBindingsAlpha(context, rasterOverlayPath);
+        updateRasterOverlayBindingsAlpha(context, usdManager, rasterOverlayPath);
     }
 
     if (updateRasterOverlayOptions) {
-        pRasterOverlay->updateRasterOverlayOptions();
+        pCesiumRasterOverlay->updateRasterOverlayOptions();
     }
 }
 

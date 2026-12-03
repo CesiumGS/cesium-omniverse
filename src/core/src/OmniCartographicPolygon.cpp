@@ -4,9 +4,11 @@
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/OmniGeoreference.h"
 #include "cesium/omniverse/OmniGlobeAnchor.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumGeospatial/Cartographic.h>
+#include <CesiumGeospatial/Ellipsoid.h>
 #include <glm/glm.hpp>
 
 #ifdef CESIUM_OMNI_MSVC
@@ -31,25 +33,25 @@ const pxr::SdfPath& OmniCartographicPolygon::getPath() const {
     return _path;
 }
 
-std::vector<CesiumGeospatial::Cartographic> OmniCartographicPolygon::getCartographics() const {
-    const auto pGlobeAnchor = _pContext->getAssetRegistry().getGlobeAnchor(_path);
+CesiumGeospatial::CartographicPolygon OmniCartographicPolygon::getCartographicPolygon() const {
+    const auto pGlobeAnchor = _pUsdManager->getAssetRegistry().getGlobeAnchor(_path);
     if (!pGlobeAnchor) {
-        return {};
+        return {{}};
     }
 
     const auto georeferencePath = pGlobeAnchor->getResolvedGeoreferencePath();
     if (georeferencePath.IsEmpty()) {
-        return {};
+        return {{}};
     }
 
-    const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(georeferencePath);
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(georeferencePath);
     if (!pGeoreference) {
-        return {};
+        return {{}};
     }
 
     const auto cesiumCartographicPolygon = UsdUtil::getCesiumCartographicPolygon(_pContext->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumCartographicPolygon)) {
-        return {};
+        return {{}};
     }
 
     pxr::VtArray<pxr::GfVec3f> points;
@@ -63,21 +65,40 @@ std::vector<CesiumGeospatial::Cartographic> OmniCartographicPolygon::getCartogra
 
     const auto primLocalToEcefTransform = UsdUtil::computePrimLocalToEcefTransform(*_pContext, georeferencePath, _path);
 
-    std::vector<CesiumGeospatial::Cartographic> cartographics;
-    cartographics.reserve(positionsLocal.size());
+    std::vector<glm::dvec2> polygon;
+    polygon.reserve(positionsLocal.size());
 
     for (const auto& positionLocal : positionsLocal) {
         const auto positionEcef = glm::dvec3(primLocalToEcefTransform * glm::dvec4(positionLocal, 1.0));
         const auto positionCartographic = pGeoreference->getEllipsoid().cartesianToCartographic(positionEcef);
 
         if (!positionCartographic.has_value()) {
-            return {};
+            return {{}};
         }
 
-        cartographics.push_back(positionCartographic.value());
+        polygon.push_back(positionCartographic.value().longitude, positionCartographic.value().latitude);
     }
 
-    return cartographics;
+    return polygon;
+}
+
+const CesiumGeospatial::Ellipsoid& OmniCartographicPolygon::getEllipsoid() const {
+    const auto pGlobeAnchor = _pUsdManager->getAssetRegistry().getGlobeAnchor(_path);
+    if (!pGlobeAnchor) {
+        return CesiumGeospatial::Ellipsoid::WGS84;
+    }
+
+    const auto georeferencePath = pGlobeAnchor->getResolvedGeoreferencePath();
+    if (georeferencePath.IsEmpty()) {
+        return CesiumGeospatial::Ellipsoid::WGS84;
+    }
+
+    const auto pGeoreference = _pUsdManager->getAssetRegistry().getGeoreference(georeferencePath);
+    if (!pGeoreference) {
+        return CesiumGeospatial::Ellipsoid::WGS84;
+    }
+
+    return pGeoreference->getEllipsoid();
 }
 
 } // namespace cesium::omniverse

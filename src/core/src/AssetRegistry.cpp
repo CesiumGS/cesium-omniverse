@@ -380,6 +380,12 @@ AssetType AssetRegistry::getAssetType(const pxr::SdfPath& path) const {
         return AssetType::ION_RASTER_OVERLAY;
     } else if (getPolygonRasterOverlay(path)) {
         return AssetType::POLYGON_RASTER_OVERLAY;
+    } else if (getWebMapServiceRasterOverlay(path)) {
+        return AssetType::WEB_MAP_SERVICE_RASTER_OVERLAY;
+    } else if (getTileMapServiceRasterOverlay(path)) {
+        return AssetType::TILE_MAP_SERVICE_RASTER_OVERLAY;
+    } else if (getWebMapTileServiceRasterOverlay(path)) {
+        return AssetType::WEB_MAP_TILE_SERVICE_RASTER_OVERLAY;
     } else if (getGeoreference(path)) {
         return AssetType::GEOREFERENCE;
     } else if (getIonServer(path)) {
@@ -404,6 +410,9 @@ void AssetRegistry::clear() {
     _tilesets.clear();
     _ionRasterOverlays.clear();
     _polygonRasterOverlays.clear();
+    _webMapServiceRasterOverlays.clear();
+    _tileMapServiceRasterOverlays.clear();
+    _webMapTileServiceRasterOverlays.clear();
     _georeferences.clear();
     _globeAnchors.clear();
     _ionServers.clear();

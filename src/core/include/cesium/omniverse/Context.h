@@ -27,13 +27,13 @@ class ICacheDatabase;
 
 namespace cesium::omniverse {
 
-class AssetRegistry;
+class CesiumAssetRegistry;
 class CesiumIonServerManager;
 class CesiumIonSessionManager;
 class ISubsystem;
 class ILogger;
 class TaskProcessor;
-class UsdNotificationHandler;
+class UsdManager;
 struct RenderStatistics;
 struct Viewport;
 
@@ -53,12 +53,14 @@ class Context {
     [[nodiscard]] std::shared_ptr<CesiumAsync::IAssetAccessor> getAssetAccessor() const;
     [[nodiscard]] std::shared_ptr<CesiumUtility::CreditSystem> getCreditSystem() const;
     [[nodiscard]] std::shared_ptr<ILogger> getLogger() const;
-    [[nodiscard]] const AssetRegistry& getAssetRegistry() const;
-    [[nodiscard]] AssetRegistry& getAssetRegistry();
+    [[nodiscard]] const CesiumAssetRegistry& getAssetRegistry() const;
+    [[nodiscard]] CesiumAssetRegistry& getAssetRegistry();
     [[nodiscard]] const CesiumIonSessionManager& getCesiumIonSessionManager() const;
     [[nodiscard]] CesiumIonSessionManager& getCesiumIonSessionManager();
     [[nodiscard]] const CesiumIonServerManager& getCesiumIonServerManager() const;
     [[nodiscard]] CesiumIonServerManager& getCesiumIonServerManager();
+    [[nodiscard]] const UsdManager& getUsdManager() const;
+    [[nodiscard]] UsdManager& getUsdManager();
 
     void clearStage();
     void reloadStage();
@@ -66,11 +68,6 @@ class Context {
 
     void onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles);
     void onUsdStageChanged(int64_t stageId);
-
-    [[nodiscard]] const pxr::UsdStageWeakPtr& getUsdStage() const;
-    [[nodiscard]] pxr::UsdStageWeakPtr& getUsdStage();
-    [[nodiscard]] int64_t getUsdStageId() const;
-    [[nodiscard]] bool hasUsdStage() const;
 
     [[nodiscard]] RenderStatistics getRenderStatistics() const;
 
@@ -83,15 +80,12 @@ class Context {
     std::shared_ptr<CesiumAsync::IAssetAccessor> _pAssetAccessor;
     std::shared_ptr<CesiumAsync::ICacheDatabase> _pCacheDatabase;
     std::shared_ptr<CesiumUtility::CreditSystem> _pCreditSystem;
-    std::unique_ptr<AssetRegistry> _pAssetRegistry;
+    std::unique_ptr<CesiumAssetRegistry> _pAssetRegistry;
     std::unique_ptr<CesiumIonSessionManager> _pCesiumIonSessionManager;
     std::unique_ptr<CesiumIonServerManager> _pCesiumIonServerManager;
-    std::unique_ptr<UsdNotificationHandler> _pUsdNotificationHandler;
+    std::unique_ptr<UsdManager> _pUsdManager;
 
     int64_t _contextId;
-
-    pxr::UsdStageWeakPtr _pUsdStage;
-    int64_t _usdStageId{0};
 };
 
 } // namespace cesium::omniverse

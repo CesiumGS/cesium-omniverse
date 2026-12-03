@@ -23,11 +23,11 @@ class Tileset;
 
 namespace cesium::omniverse {
 
+class CesiumTileset;
 class Context;
 class IBroadcast;
 class ILogger;
 class ISettings;
-class OmniTileset;
 class SubsystemPrepareRendererResources;
 struct DebugSettings;
 struct SubsystemStatistics;
@@ -44,7 +44,7 @@ class ISubsystem {
     virtual void setTilesetTransform(int64_t tilesetId, const glm::dmat4& ecefToPrimWorldTransform) = 0;
     [[nodiscard]] virtual std::string printStage() const = 0;
     virtual std::shared_ptr<SubsystemPrepareRendererResources>
-    createPrepareRendererResources(Context* pContext, OmniTileset* pTileset) = 0;
+    createPrepareRendererResources(Context* pContext, CesiumTileset* pTileset) = 0;
     [[nodiscard]] virtual bool materialHasCesiumNodes(const pxr::SdfPath& materialPath) const = 0;
     [[nodiscard]] virtual bool
     isShaderConnectedToMaterial(const pxr::SdfPath& materialPath, const pxr::SdfPath& shaderPath) const = 0;

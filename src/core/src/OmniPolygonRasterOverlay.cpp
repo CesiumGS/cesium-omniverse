@@ -40,10 +40,6 @@ std::vector<pxr::SdfPath> OmniPolygonRasterOverlay::getCartographicPolygonPaths(
     return targets;
 }
 
-CesiumRasterOverlays::RasterOverlay* OmniPolygonRasterOverlay::getRasterOverlay() const {
-    return _pPolygonRasterOverlay.get();
-}
-
 bool OmniPolygonRasterOverlay::getInvertSelection() const {
     const auto cesiumPolygonRasterOverlay = UsdUtil::getCesiumPolygonRasterOverlay(_pContext->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumPolygonRasterOverlay)) {
@@ -52,89 +48,20 @@ bool OmniPolygonRasterOverlay::getInvertSelection() const {
 
     bool invertSelection;
     cesiumPolygonRasterOverlay.GetInvertSelectionAttr().Get(&invertSelection);
+
     return invertSelection;
 }
 
 bool OmniPolygonRasterOverlay::getExcludeSelectedTiles() const {
     auto cesiumPolygonRasterOverlay = UsdUtil::getCesiumPolygonRasterOverlay(_pContext->getUsdStage(), _path);
-    bool val;
-    cesiumPolygonRasterOverlay.GetExcludeSelectedTilesAttr().Get(&val);
-    return val;
+    bool excludeSelectedTiles;
+    cesiumPolygonRasterOverlay.GetExcludeSelectedTilesAttr().Get(&excludeSelectedTiles);
+
+    return excludeSelectedTiles;
 }
 
 std::shared_ptr<Cesium3DTilesSelection::RasterizedPolygonsTileExcluder> OmniPolygonRasterOverlay::getExcluder() {
     return _pExcluder;
-}
-
-void OmniPolygonRasterOverlay::reload() {
-    const auto rasterOverlayName = UsdUtil::getName(_pContext->getUsdStage(), _path);
-
-    const auto cartographicPolygonPaths = getCartographicPolygonPaths();
-    std::vector<CesiumGeospatial::CartographicPolygon> polygons;
-
-    const CesiumGeospatial::Ellipsoid* pEllipsoid = nullptr;
-
-    for (const auto& cartographicPolygonPath : cartographicPolygonPaths) {
-        const auto pCartographicPolygon = _pContext->getAssetRegistry().getCartographicPolygon(cartographicPolygonPath);
-        if (!pCartographicPolygon) {
-            continue;
-        }
-
-        const auto pGlobeAnchor = _pContext->getAssetRegistry().getGlobeAnchor(cartographicPolygonPath);
-        if (!pGlobeAnchor) {
-            continue;
-        }
-
-        const auto georeferencePath = pGlobeAnchor->getResolvedGeoreferencePath();
-        if (georeferencePath.IsEmpty()) {
-            continue;
-        }
-
-        const auto pGeoreference = _pContext->getAssetRegistry().getGeoreference(georeferencePath);
-        if (!pGeoreference) {
-            continue;
-        }
-
-        const auto& ellipsoid = pGeoreference->getEllipsoid();
-
-        if (!pEllipsoid) {
-            pEllipsoid = &ellipsoid;
-        } else if (*pEllipsoid != ellipsoid) {
-            return; // All cartographic polygons must use the same ellipsoid
-        }
-
-        const auto cartographics = pCartographicPolygon->getCartographics();
-
-        std::vector<glm::dvec2> polygon;
-        for (const auto& cartographic : cartographics) {
-            polygon.emplace_back(cartographic.longitude, cartographic.latitude);
-        }
-        polygons.emplace_back(polygon);
-    }
-
-    if (polygons.empty()) {
-        return;
-    }
-
-    if (!pEllipsoid) {
-        return;
-    }
-
-    const auto projection = CesiumGeospatial::GeographicProjection(*pEllipsoid);
-
-    auto options = createRasterOverlayOptions();
-
-    options.loadErrorCallback = [this](const CesiumRasterOverlays::RasterOverlayLoadFailureDetails& error) {
-        _pContext->getLogger()->error(error.message);
-    };
-
-    _pPolygonRasterOverlay = new CesiumRasterOverlays::RasterizedPolygonsOverlay(
-        rasterOverlayName, polygons, getInvertSelection(), *pEllipsoid, projection, options);
-
-    if (getExcludeSelectedTiles()) {
-        auto pPolygons = _pPolygonRasterOverlay.get();
-        _pExcluder = std::make_shared<Cesium3DTilesSelection::RasterizedPolygonsTileExcluder>(pPolygons);
-    }
 }
 
 } // namespace cesium::omniverse

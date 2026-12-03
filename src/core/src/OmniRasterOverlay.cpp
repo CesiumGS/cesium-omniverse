@@ -4,12 +4,14 @@
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
-#include "cesium/omniverse/OmniIonServer.h"
+#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/RasterOverlaysInfo.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumGeospatial/Ellipsoid.h>
 #include <CesiumIonClient/Token.h>
+#include <CesiumRasterOverlays/RasterOverlay.h>
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
@@ -24,8 +26,9 @@
 
 namespace cesium::omniverse {
 
-OmniRasterOverlay::OmniRasterOverlay(Context* pContext, const pxr::SdfPath& path)
+OmniRasterOverlay::OmniRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path)
     : _pContext(pContext)
+    , _pUsdManager(pUsdManager)
     , _path(path) {}
 
 const pxr::SdfPath& OmniRasterOverlay::getPath() const {
@@ -33,7 +36,7 @@ const pxr::SdfPath& OmniRasterOverlay::getPath() const {
 }
 
 bool OmniRasterOverlay::getShowCreditsOnScreen() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return false;
     }
@@ -45,7 +48,7 @@ bool OmniRasterOverlay::getShowCreditsOnScreen() const {
 }
 
 double OmniRasterOverlay::getAlpha() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 1.0;
     }
@@ -57,7 +60,7 @@ double OmniRasterOverlay::getAlpha() const {
 }
 
 float OmniRasterOverlay::getMaximumScreenSpaceError() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 2.0f;
     }
@@ -69,7 +72,7 @@ float OmniRasterOverlay::getMaximumScreenSpaceError() const {
 }
 
 int OmniRasterOverlay::getMaximumTextureSize() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 2048;
     }
@@ -81,7 +84,7 @@ int OmniRasterOverlay::getMaximumTextureSize() const {
 }
 
 int OmniRasterOverlay::getMaximumSimultaneousTileLoads() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 20;
     }
@@ -93,7 +96,7 @@ int OmniRasterOverlay::getMaximumSimultaneousTileLoads() const {
 }
 
 int OmniRasterOverlay::getSubTileCacheBytes() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return 16777216;
     }
@@ -105,7 +108,7 @@ int OmniRasterOverlay::getSubTileCacheBytes() const {
 }
 
 OverlayRenderMethod OmniRasterOverlay::getOverlayRenderMethod() const {
-    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pContext->getUsdStage(), _path);
+    const auto cesiumRasterOverlay = UsdUtil::getCesiumRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumRasterOverlay)) {
         return OverlayRenderMethod::OVERLAY;
     }
@@ -123,7 +126,7 @@ OverlayRenderMethod OmniRasterOverlay::getOverlayRenderMethod() const {
     return OverlayRenderMethod::OVERLAY;
 }
 
-CesiumRasterOverlays::RasterOverlayOptions OmniRasterOverlay::createRasterOverlayOptions() const {
+CesiumRasterOverlays::RasterOverlayOptions OmniRasterOverlay::createRasterOverlayOptionsFromUsd() const {
     CesiumRasterOverlays::RasterOverlayOptions options;
     options.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
     options.ellipsoid = getEllipsoid();
@@ -132,15 +135,8 @@ CesiumRasterOverlays::RasterOverlayOptions OmniRasterOverlay::createRasterOverla
     return options;
 }
 
-void OmniRasterOverlay::updateRasterOverlayOptions() const {
-    const auto pRasterOverlay = getRasterOverlay();
-    if (pRasterOverlay) {
-        setRasterOverlayOptionsFromUsd(pRasterOverlay->getOptions());
-    }
-}
-
 const CesiumGeospatial::Ellipsoid& OmniRasterOverlay::getEllipsoid() const {
-    const auto& tilesets = _pContext->getAssetRegistry().getTilesets();
+    const auto& tilesets = _pUsdManager->getAssetRegistry().getTilesets();
     for (const auto& pTileset : tilesets) {
         if (CppUtil::contains(pTileset->getRasterOverlayPaths(), _path)) {
             // Just use the first tileset's ellipsoid

@@ -1,9 +1,5 @@
 #pragma once
 
-#include "cesium/omniverse/OmniTileset.h"
-
-#include <CesiumRasterOverlays/RasterOverlay.h>
-
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
 #pragma warning(disable : 4244 4305 4100 4201 4127 4251)
@@ -15,23 +11,23 @@
 #pragma warning(pop)
 #endif
 
+namespace CesiumGeospatial {
+class Ellipsoid;
+}
+
 namespace CesiumRasterOverlays {
-class RasterOverlay;
+struct RasterOverlayOptions;
 }
 
 namespace cesium::omniverse {
 
 class Context;
-class OmniTileset;
+class UsdManager;
 enum class OverlayRenderMethod;
 
 class OmniRasterOverlay {
-    friend void OmniTileset::addRasterOverlayIfExists(const OmniRasterOverlay* pOverlay);
-    friend pxr::SdfPath
-    OmniTileset::getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay);
-
   public:
-    OmniRasterOverlay(Context* pContext, const pxr::SdfPath& path);
+    OmniRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
     virtual ~OmniRasterOverlay() = default;
     OmniRasterOverlay(const OmniRasterOverlay&) = delete;
     OmniRasterOverlay& operator=(const OmniRasterOverlay&) = delete;
@@ -46,20 +42,11 @@ class OmniRasterOverlay {
     [[nodiscard]] int getMaximumTextureSize() const;
     [[nodiscard]] int getMaximumSimultaneousTileLoads() const;
     [[nodiscard]] int getSubTileCacheBytes() const;
-
-    [[nodiscard]] CesiumRasterOverlays::RasterOverlayOptions createRasterOverlayOptions() const;
-
-    void updateRasterOverlayOptions() const;
-    virtual void reload() = 0;
-
-  protected:
-    [[nodiscard]] virtual CesiumRasterOverlays::RasterOverlay* getRasterOverlay() const = 0;
     [[nodiscard]] const CesiumGeospatial::Ellipsoid& getEllipsoid() const;
 
+  protected:
     Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
-
-  private:
-    void setRasterOverlayOptionsFromUsd(CesiumRasterOverlays::RasterOverlayOptions& options) const;
 };
 } // namespace cesium::omniverse
