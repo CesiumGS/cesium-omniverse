@@ -1,12 +1,12 @@
-#include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
-
 #include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/OmniWebMapTileServiceRasterOverlay.h"
 #include "cesium/omniverse/UsdUtil.h"
 
+#include <CesiumRasterOverlays/RasterOverlay.h>
 #include <CesiumRasterOverlays/WebMapTileServiceRasterOverlay.h>
 
 #ifdef CESIUM_OMNI_MSVC
@@ -25,57 +25,54 @@
 namespace cesium::omniverse {
 
 CesiumWebMapTileServiceRasterOverlay::CesiumWebMapTileServiceRasterOverlay(Context* pContext, const pxr::SdfPath& path)
-    : CesiumWebMapTileServiceRasterOverlay(pContext, path) {
-}
+    : CesiumWebMapTileServiceRasterOverlay(pContext, path) {}
 
 CesiumRasterOverlays::RasterOverlay* OmniWebMapTileServiceRasterOverlay::getRasterOverlay() const {
     return _pWebMapTileServiceRasterOverlay.get();
 }
 
-
-void OmniWebMapTileServiceRasterOverlay::reload() {
-    const auto rasterOverlayName = UsdUtil::getName(_pContext->getUsdStage(), _path);
-
-    auto options = createRasterOverlayOptions();
-
+void OmniWebMapTileServiceRasterOverlay::reload(
+    const std::string& tileMatrixSetId,
+    const std::string& style,
+    const std::string& layer,
+    const std::string& format,
+    bool specifyZoomLevels,
+    int minimumZoomLevel,
+    int maximumZoomLevel,
+    bool useWebMercatorProjection,
+    const CesiumRasterOverlays::RasterOverlayOptions& rasterOverlayOptions) {
+    CesiumRasterOverlays::RasterOverlayOptions options = rasterOverlayOptions;
     options.loadErrorCallback = [this](const CesiumRasterOverlays::RasterOverlayLoadFailureDetails& error) {
         _pContext->getLogger()->error(error.message);
     };
 
     CesiumRasterOverlays::WebMapTileServiceRasterOverlayOptions wmtsOptions;
 
-    const auto tileMatrixSetId = getTileMatrixSetId();
     if (!tileMatrixSetId.empty()) {
         wmtsOptions.tileMatrixSetID = tileMatrixSetId;
     }
 
-    const auto style = getStyle();
     if (!style.empty()) {
         wmtsOptions.style = style;
     }
 
-    const auto layer = getLayer();
     if (!layer.empty()) {
         wmtsOptions.layer = layer;
     }
 
-    const auto format = getFormat();
     if (!format.empty()) {
         wmtsOptions.format = format;
     }
 
-    if (getSpecifyZoomLevels()) {
+    if (specifyZoomLevels) {
         wmtsOptions.minimumLevel = getMinimumZoomLevel();
         wmtsOptions.maximumLevel = getMaximumZoomLevel();
     }
 
-    const auto& ellipsoid = getEllipsoid();
-
-    const auto useWebMercatorProjection = getUseWebMercatorProjection();
     if (useWebMercatorProjection) {
-        wmtsOptions.projection = CesiumGeospatial::WebMercatorProjection(ellipsoid);
+        wmtsOptions.projection = CesiumGeospatial::WebMercatorProjection(options.ellipsoid);
     } else {
-        wmtsOptions.projection = CesiumGeospatial::GeographicProjection(ellipsoid);
+        wmtsOptions.projection = CesiumGeospatial::GeographicProjection(options.ellipsoid);
     }
 
     if (getSpecifyTilingScheme()) {

@@ -144,8 +144,6 @@ void reloadPolygonRasterOverlay(
     pCesiumPolygonRasterOverlay->reload(polygons, *pEllipsoid, invertSelection, excludeSelectedTiles, options);
 }
 
-void reload
-
 void reloadRasterOverlay(const Context& context, const UsdManager& usdManager, const pxr::SdfPath& path) {
     AssetType assetType = usdManager.getAssetRegistry().getAssetType(path);
 
@@ -521,6 +519,30 @@ void processCesiumGlobeAnchorChanged(
     }
 }
 
+std::vector<const CesiumRasterOverlays::RasterOverlay*>
+getRasterOverlays(const Context& context, const UsdManager& usdManager, const OmniTileset& tileset) {
+    const auto rasterOverlayPaths = tileset.getRasterOverlayPaths();
+    std::vector<const CesiumRasterOverlays::RasterOverlay*> rasterOverlays;
+    rasterOverlays.reserve(rasterOverlayPaths.size());
+
+    for (const pxr::SdfPath& rasterOverlayPath : rasterOverlayPaths) {
+        const auto pRasterOverlay = usdManager.getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+
+        if (!pRasterOverlay) {
+            continue;
+        }
+
+        CesiumRasterOverlay* pCesiumRasterOverlay =
+            context.getAssetRegistry().getRasterOverlay(pRasterOverlay->getPath());
+
+        if (pCesiumRasterOverlay) {
+            rasterOverlays.push_back(pCesiumRasterOverlay->getNativeRasterOverlay());
+        }
+    }
+
+    return rasterOverlays;
+}
+
 void processCesiumTilesetChanged(
     const Context& context,
     const UsdManager& usdManager,
@@ -539,23 +561,64 @@ void processCesiumTilesetChanged(
     // Process globe anchor API schema first
     processCesiumGlobeAnchorChanged(context, usdManager, tilesetPath, properties);
 
+    auto reset = false;
     auto reload = false;
     auto updateTilesetOptions = false;
     auto updateDisplayColorAndOpacity = false;
+
+    TilesetSourceType sourceType = pCesiumTileset->getSourceType();
+    std::string url = pCesiumTileset->getUrl();
+    int64_t ionAssetId = pCesiumTileset->getIonAssetId();
+    CesiumIonClient::Token ionAccessToken = pCesiumTileset->getIonAccessToken();
+    std::string ionApiUrl = pCesiumTileset->getIonApiUrl();
+    std::vector<const CesiumRasterOverlays::RasterOverlay*> rasterOverlays = pCesiumTileset->getRasterOverlays();
 
     // No change tracking needed for
     // * suspendUpdate
     // * Transform changes (handled automatically in update loop)
 
+    // TODO: need to set tileset visibility from prim visibility
+
     // clang-format off
     for (const auto& property : properties) {
-        if (property == pxr::CesiumTokens->cesiumSourceType ||
-            property == pxr::CesiumTokens->cesiumUrl ||
-            property == pxr::CesiumTokens->cesiumIonAssetId ||
-            property == pxr::CesiumTokens->cesiumIonAccessToken ||
-            property == pxr::CesiumTokens->cesiumIonServerBinding ||
-            property == pxr::CesiumTokens->cesiumSmoothNormals ||
-            property == pxr::CesiumTokens->cesiumShowCreditsOnScreen ||
+        if (property == pxr::CesiumTokens->cesiumSourceType) {
+            sourceType = pTileset->getSourceType();
+            reset = true;
+        } else if (property == pxr::CesiumTokens->cesiumUrl) {
+            url = pTileset->getUrl();
+            reset = true;
+        } else if (property == pxr::CesiumTokens->cesiumIonAssetId) {
+            ionAssetId = pTileset->getIonAssetId();
+            reset = true;
+        } else if (property == pxr::CesiumTokens->cesiumIonAccessToken || property == pxr::CesiumTokens->cesiumIonServerBinding) {
+            ionAccessToken = pTileset->getIonAccessToken();
+            reset = true;
+        } else if (property == pxr::CesiumTokens->cesiumSmoothNormals) {
+            pCesiumTileset->setSmoothNormals(pTileset->getSmoothNormals(), true /* deferReload */);
+            reload = true;
+        } else if (property == pxr::CesiumTokens->cesiumShowCreditsOnScreen) {
+            pCesiumTileset->setShowCreditsOnScreen(pTileset->getShowCreditsOnScreen(), true /* deferReload */);
+        } else if (property == pxr::CesiumTokens->cesiumRasterOverlayBinding) {
+            const auto rasterOverlayPaths = pTileset->getRasterOverlayPaths();
+            std::vector<const CesiumRasterOverlays::RasterOverlay*> rasterOverlays;
+            rasterOverlays.reserve(rasterOverlayPaths.size());
+
+            for (const pxr::SdfPath& rasterOverlayPath : rasterOverlayPaths) {
+                const auto pRasterOverlay = usdManager.getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+
+                if (!pRasterOverlay) {
+                    continue;
+                }
+
+                CesiumRasterOverlay* pCesiumRasterOverlay =
+                    context.getAssetRegistry().getRasterOverlay(pRasterOverlay->getPath());
+
+                if (pCesiumRasterOverlay) {
+                    rasterOverlays.push_back(pCesiumRasterOverlay->getNativeRasterOverlay());
+                }
+            }
+        }
+
             property == pxr::CesiumTokens->cesiumRasterOverlayBinding ||
             property == pxr::CesiumTokens->cesiumPointSize ||
             property == pxr::CesiumTokens->cesiumGeoreferenceBinding ||
@@ -582,6 +645,8 @@ void processCesiumTilesetChanged(
         }
     }
     // clang-format on
+
+    // rasterOverlays triggers a reset
 
     if (reload) {
         pCesiumTileset->reload();

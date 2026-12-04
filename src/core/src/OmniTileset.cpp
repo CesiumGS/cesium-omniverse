@@ -1,12 +1,17 @@
 #include "cesium/omniverse/OmniTileset.h"
 
 #include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/OmniGeoreference.h"
 #include "cesium/omniverse/OmniIonServer.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
+#include "cesium/omniverse/Viewport.h"
 
+#include <Cesium3DTiles/BoundingVolume.h>
+#include <Cesium3DTilesSelection/Tileset.h>
 #include <Cesium3DTilesSelection/TilesetOptions.h>
+#include <Cesium3DTilesSelection/ViewState.h>
 #include <CesiumGeospatial/Ellipsoid.h>
 #include <CesiumIonClient/Token.h>
 
@@ -441,5 +446,90 @@ double OmniTileset::getPointSize() const {
     return static_cast<double>(pointSize);
 }
 
+const std::vector<Cesium3DTilesSelection::ViewState>&
+OmniTileset::onUpdateFrame(const std::span<const Viewport>& viewports, const CesiumTileset& tileset) {
+    if (!UsdUtil::primExists(_pUsdManager->getUsdStage(), _path)) {
+        // TfNotice can be slow, and sometimes we get a frame or two before we actually get a chance to react on it.
+        // This guard prevents us from crashing if the prim no longer exists.
+        return {};
+    }
+
+    updateTransform(tileset);
+    const auto& viewStates = updateView(viewports);
+
+    if (!_extentSet) {
+        _extentSet = updateExtent(tileset);
+    }
+
+    return viewStates;
+}
+
+void OmniTileset::updateTransform(const CesiumTileset& tileset) {
+    // computeEcefToPrimWorldTransform is a slightly expensive operation to do every frame but it is simple
+    // and exhaustive; it reacts to USD scene graph changes, up-axis changes, meters-per-unit changes, and georeference
+    // origin changes without us needing to subscribe to any events.
+    //
+    // The faster approach would be to subscribe to change events for _worldPosition, _worldOrientation, _worldScale.
+    // Alternatively, we could register a listener with Tf::Notice but this has the downside of only notifying us
+    // about changes to the current prim and not its ancestor prims. Also Tf::Notice may notify us in a thread other
+    // than the main thread and we would have to be careful to synchronize updates to Fabric in the main thread.
+    const auto georeferencePath = getResolvedGeoreferencePath();
+    const auto ecefToPrimWorldTransform =
+        UsdUtil::computeEcefToPrimWorldTransform(*_pUsdManager, georeferencePath, _path);
+
+    // Check for transform changes and update prims accordingly
+    if (ecefToPrimWorldTransform != _ecefToPrimWorldTransform) {
+        _ecefToPrimWorldTransform = ecefToPrimWorldTransform;
+        _extentSet = updateExtent(tileset);
+    }
+}
+
+const std::vector<Cesium3DTilesSelection::ViewState>&
+OmniTileset::updateView(const std::span<const Viewport>& viewports) {
+    const auto visible = UsdUtil::isPrimVisible(_pUsdManager->getUsdStage(), _path);
+
+    if (visible && !getSuspendUpdate()) {
+        const auto georeferencePath = getResolvedGeoreferencePath();
+
+        _viewStates.clear();
+        for (const auto& viewport : viewports) {
+            _viewStates.push_back(
+                UsdUtil::computeViewState(*_pUsdManager, georeferencePath, _path, viewport, getEllipsoid()));
+        }
+    }
+
+    return _viewStates;
+}
+
+bool OmniTileset::updateExtent(const CesiumTileset& tileset) const {
+    const auto pRootTile = tileset.getNativeTileset().getRootTile();
+    if (!pRootTile) {
+        return false;
+    }
+
+    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pUsdManager->getUsdStage(), _path);
+    const auto boundable = pxr::UsdGeomBoundable(cesiumTileset);
+    if (!UsdUtil::isSchemaValid(boundable)) {
+        return false;
+    }
+
+    const auto& boundingVolume = pRootTile->getBoundingVolume();
+    const auto ecefObb = Cesium3DTiles::getOrientedBoundingBoxFromBoundingVolume(boundingVolume, getEllipsoid());
+    const auto georeferencePath = getResolvedGeoreferencePath();
+    const auto ecefToStageTransform = UsdUtil::computeEcefToStageTransform(*_pUsdManager, georeferencePath);
+    const auto primObb = ecefObb.transform(ecefToStageTransform);
+    const auto primAabb = primObb.toAxisAligned();
+
+    const auto bottomLeft = glm::dvec3(primAabb.minimumX, primAabb.minimumY, primAabb.minimumZ);
+    const auto topRight = glm::dvec3(primAabb.maximumX, primAabb.maximumY, primAabb.maximumZ);
+
+    pxr::VtArray<pxr::GfVec3f> extent = {
+        UsdUtil::glmToUsdVector(glm::fvec3(bottomLeft)),
+        UsdUtil::glmToUsdVector(glm::fvec3(topRight)),
+    };
+
+    boundable.GetExtentAttr().Set(extent);
+    return true;
+}
 
 } // namespace cesium::omniverse

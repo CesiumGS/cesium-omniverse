@@ -6,6 +6,7 @@
 #include "cesium/omniverse/MathUtil.h"
 #include "cesium/omniverse/OmniData.h"
 #include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdScopedEdit.h"
 #include "cesium/omniverse/UsdTokens.h"
 #include "cesium/omniverse/Viewport.h"
@@ -175,15 +176,15 @@ glm::dmat4 computePrimWorldToLocalTransform(const pxr::UsdStageWeakPtr& pStage, 
     return glm::affineInverse(computePrimLocalToWorldTransform(pStage, path));
 }
 
-glm::dmat4 computeEcefToStageTransform(const Context& context, const pxr::SdfPath& georeferencePath) {
-    const auto disableGeoreferencing = getDebugDisableGeoreferencing(context);
+glm::dmat4 computeEcefToStageTransform(const UsdManager& usdManager, const pxr::SdfPath& georeferencePath) {
+    const auto disableGeoreferencing = getDebugDisableGeoreferencing(usdManager);
     const auto pGeoreference =
-        georeferencePath.IsEmpty() ? nullptr : context.getAssetRegistry().getGeoreference(georeferencePath);
+        georeferencePath.IsEmpty() ? nullptr : usdManager.getAssetRegistry().getGeoreference(georeferencePath);
 
     if (disableGeoreferencing || !pGeoreference) {
-        const auto zUp = getUsdUpAxis(context.getUsdStage()) == pxr::UsdGeomTokens->z;
+        const auto zUp = getUsdUpAxis(usdManager.getUsdStage()) == pxr::UsdGeomTokens->z;
         const auto axisConversion = zUp ? glm::dmat4(1.0) : CesiumGeometry::Transforms::Z_UP_TO_Y_UP;
-        const auto scale = glm::scale(glm::dmat4(1.0), glm::dvec3(1.0 / getUsdMetersPerUnit(context.getUsdStage())));
+        const auto scale = glm::scale(glm::dmat4(1.0), glm::dvec3(1.0 / getUsdMetersPerUnit(usdManager.getUsdStage())));
         return scale * axisConversion;
     }
 
@@ -811,8 +812,8 @@ std::optional<TranslateRotateScaleOps> getOrCreateTranslateRotateScaleOps(const 
     return TranslateRotateScaleOps{translateOp, rotateOp, scaleOp, eulerAngleOrder};
 }
 
-bool getDebugDisableGeoreferencing(const Context& context) {
-    const auto pData = context.getAssetRegistry().getFirstData();
+bool getDebugDisableGeoreferencing(const UsdManager& usdManager) {
+    const auto pData = usdManager.getAssetRegistry().getFirstData();
     if (!pData) {
         return false;
     }

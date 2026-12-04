@@ -38,6 +38,7 @@ struct Token;
 
 namespace cesium::omniverse {
 
+class CesiumGeoreference;
 class CesiumRasterOverlay;
 class Context;
 class SubsystemPrepareRendererResources;
@@ -61,6 +62,7 @@ class CesiumTileset {
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,
         const std::string& ionApiUrl,
+        const std::vector<const CesiumRasterOverlays::RasterOverlay*>& rasterOverlays,
         const Cesium3DTilesSelection::TilesetOptions& tilesetOptions);
     ~CesiumTileset();
     CesiumTileset(const CesiumTileset&) = delete;
@@ -69,31 +71,62 @@ class CesiumTileset {
     CesiumTileset& operator=(CesiumTileset&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
+    [[nodiscard]] const pxr::TfToken& getName() const;
     [[nodiscard]] int64_t getTilesetId() const;
     [[nodiscard]] TilesetStatistics getStatistics() const;
 
-    void updateTilesetOptionsFromUsd(const Cesium3DTilesSelection::TilesetOptions& tilesetOptions);
+    TilesetSourceType getSourceType() const;
+    const std::string& getUrl() const;
+    int64_t getIonAssetId() const;
+    const CesiumIonClient::Token& getIonAccessToken() const;
+    const std::string& getIonApiUrl() const;
 
-    void reload(
+    void reset(
         TilesetSourceType sourceType,
         const std::string& url,
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,
         const std::string& ionApiUrl,
-        const std::vector<CesiumRasterOverlays::RasterOverlay*>& rasterOverlays,
+        const std::vector<const CesiumRasterOverlays::RasterOverlay*>& rasterOverlays,
         const Cesium3DTilesSelection::TilesetOptions& tilesetOptions);
-    [[nodiscard]] pxr::SdfPath getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay);
+
+    void reload();
+
+    std::vector<const CesiumRasterOverlays::RasterOverlay*> getRasterOverlays() const;
+    const Cesium3DTilesSelection::Tileset& getNativeTileset() const;
+
+    void setVisible(bool visible);
+    void setSuspendUpdate(bool suspendUpdate);
+    void setSmoothNormals(bool smoothNormals, bool deferReload);
+    void setShowCreditsOnScreen(bool showCreditsOnScreen, bool deferReload);
+    void setRasterOverlays(const std::vector<const CesiumRasterOverlay*>& rasterOverlays, bool deferReload);
+    void setPointSize(double pointSize, bool deferReload);
+    void setGeoreference(const CesiumGeoreference* pGeoreference, bool deferReload);
+    void setMaximumScreenSpaceError(double maximumScreenSpaceError);
+    void setPreloadAncestors(bool preloadAncestors);
+    void setPreloadSiblings(bool preloadSiblings);
+    void setForbidHoles(bool forbidHoles);
+    void setMaximumSimultaneousTileLoads(uint32_t maximumSimultaneousTileLoads);
+    void setMaximumCachedBytes(uint64_t maximumCachedBytes);
+    void setLoadingDescendantLimit(uint32_t loadingDescendentLimit);
+    void setEnableFrustumCulling(bool enableFrustumCulling);
+    void setEnableFogCulling(bool enableFogCulling);
+    void setEnforceCulledScreenSpaceError(bool enforceCulledScreenSpaceError);
+    void setCulledScreenSpaceError(double culledScreenSpaceError);
+    void setMainThreadLoadingTimeLimit(double mainThreadLoadingTimeLimit);
+
     void updateRasterOverlayAlpha(uint64_t rasterOverlayIndex, double alpha);
     void updateShaderInput(const pxr::SdfPath& shaderPath, const pxr::TfToken& attributeName);
     void updateDisplayColorAndOpacity(const glm::dvec3& displayColor, double displayOpacity);
-    void addRasterOverlayIfExists(const CesiumRasterOverlay* pRasterOverlay);
 
-    void onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles);
+    void onUpdateFrame(
+        const std::vector<Cesium3DTilesSelection::ViewState>& viewStates,
+        const glm::dmat4& ecefToPrimWorldTransform,
+        bool waitForLoadingTiles);
 
   private:
-    void updateTransform();
-    void updateView(const std::span<const Viewport>& viewports, bool waitForLoadingTiles);
-    [[nodiscard]] bool updateExtent();
+    void updateTransform(const glm::dmat4& ecefToPrimWorldTransform);
+    void updateView(const std::vector<Cesium3DTilesSelection::ViewState>& viewStates, bool waitForLoadingTiles);
     void updateLoadStatus();
 
     void destroyNativeTileset();
@@ -106,6 +139,17 @@ class CesiumTileset {
     pxr::SdfPath _path;
     pxr::TfToken _name;
     int64_t _tilesetId;
+
+    TilesetSourceType _sourceType;
+    std::string _url;
+    int64_t _ionAssetId;
+    CesiumIonClient::Token _ionAccessToken;
+    std::string _ionApiUrl;
+
+    bool _visible = false;
+    bool _suspendUpdate = false;
+    bool _smoothNormals = false;
+    double _pointSize = 1.0;
 
     glm::dmat4 _ecefToPrimWorldTransform{};
     std::vector<Cesium3DTilesSelection::ViewState> _viewStates;

@@ -2,6 +2,8 @@
 
 #include <glm/glm.hpp>
 
+#include <span>
+
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
 #pragma warning(disable : 4244 4305 4100 4201 4127 4251)
@@ -13,9 +15,14 @@
 #pragma warning(pop)
 #endif
 
+namespace Cesium3DTiles {
+struct BoundingVolume;
+}
+
 namespace Cesium3DTilesSelection {
 struct TilesetOptions;
-}
+struct ViewState;
+} // namespace Cesium3DTilesSelection
 
 namespace CesiumGeospatial {
 class Ellipsoid;
@@ -27,7 +34,9 @@ struct Token;
 
 namespace cesium::omniverse {
 
+class CesiumTileset;
 class UsdManager;
+struct Viewport;
 
 enum TilesetSourceType {
     ION,
@@ -73,11 +82,21 @@ class OmniTileset {
     [[nodiscard]] std::vector<pxr::SdfPath> getRasterOverlayPaths() const;
     [[nodiscard]] double getPointSize() const;
 
-    [[nodiscard]] Cesium3DTilesSelection::TilesetOptions createTilesetOptionsFromUsd() const;
+    const std::vector<Cesium3DTilesSelection::ViewState>&
+    onUpdateFrame(const std::span<const Viewport>& viewports, const CesiumTileset& tileset);
+    void updateTransform(const CesiumTileset& tileset);
+    [[nodiscard]] const std::vector<Cesium3DTilesSelection::ViewState>&
+    updateView(const std::span<const Viewport>& viewports);
+    [[nodiscard]] bool updateExtent(const CesiumTileset& tileset) const;
 
   private:
     UsdManager* _pUsdManager;
     pxr::SdfPath _path;
+
+    std::vector<Cesium3DTilesSelection::ViewState> _viewStates;
+    bool _extentSet{false};
+
+    glm::dmat4 _ecefToPrimWorldTransform{};
 };
 
 } // namespace cesium::omniverse

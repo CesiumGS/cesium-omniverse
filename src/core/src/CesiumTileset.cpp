@@ -61,13 +61,13 @@ CesiumTileset::CesiumTileset(
     int64_t ionAssetId,
     const CesiumIonClient::Token& ionAccessToken,
     const std::string& ionApiUrl,
-    const std::vector<pxr::SdfPath>& rasterOverlayPaths,
+    const std::vector<const CesiumRasterOverlays::RasterOverlay*>& rasterOverlays,
     const Cesium3DTilesSelection::TilesetOptions& tilesetOptions)
     : _pContext(pContext)
     , _path(path)
     , _name(name)
     , _tilesetId(tilesetId) {
-    reload(sourceType, url, ionAssetId, ionAccessToken, ionApiUrl, rasterOverlayPaths, tilesetOptions);
+    reset(sourceType, url, ionAssetId, ionAccessToken, ionApiUrl, rasterOverlays, tilesetOptions);
 }
 
 CesiumTileset::~CesiumTileset() {
@@ -76,6 +76,10 @@ CesiumTileset::~CesiumTileset() {
 
 const pxr::SdfPath& CesiumTileset::getPath() const {
     return _path;
+}
+
+const pxr::TfToken& CesiumTileset::getName() const {
+    return _name;
 }
 
 int64_t CesiumTileset::getTilesetId() const {
@@ -101,14 +105,20 @@ TilesetStatistics CesiumTileset::getStatistics() const {
     return statistics;
 }
 
-void CesiumTileset::reload(
+void CesiumTileset::reset(
     TilesetSourceType sourceType,
     const std::string& url,
     int64_t ionAssetId,
     const CesiumIonClient::Token& ionAccessToken,
     const std::string& ionApiUrl,
-    const std::vector<CesiumRasterOverlays::RasterOverlay*>& rasterOverlays,
+    const std::vector<const CesiumRasterOverlays::RasterOverlay*>& rasterOverlays,
     const Cesium3DTilesSelection::TilesetOptions& tilesetOptions) {
+    _sourceType = sourceType;
+    _url = url;
+    _ionAssetId = ionAssetId;
+    _ionAccessToken = ionAccessToken;
+    _ionApiUrl = ionApiUrl;
+
     destroyNativeTileset();
 
     _pPrepareRendererResources = _pContext->getSubsystem().createPrepareRendererResources(_pContext, this);
@@ -157,6 +167,101 @@ void CesiumTileset::reload(
     }
 }
 
+void CesiumTileset::reload() {
+    reset(_sourceType, _url, _ionAssetId, _ionAccessToken, _ionApiUrl, getRasterOverlays(), _pTileset->getOptions());
+}
+
+std::vector<const CesiumRasterOverlays::RasterOverlay*> CesiumTileset::getRasterOverlays() const {
+    std::vector<const CesiumRasterOverlays::RasterOverlay*> rasterOverlays;
+    rasterOverlays.reserve(_pTileset->getOverlays().size());
+
+    for (const auto& activatedOverlay : _pTileset->getOverlays().getActivatedOverlays()) {
+        rasterOverlays.push_back(&activatedOverlay->getOverlay());
+    }
+
+    return rasterOverlays;
+}
+
+void CesiumTileset::setVisible(bool visible) {
+    _visible = visible;
+}
+
+void CesiumTileset::setSuspendUpdate(bool suspendUpdate) {
+    _suspendUpdate = suspendUpdate;
+}
+
+void CesiumTileset::setSmoothNormals(bool smoothNormals, bool deferReload) {
+    _smoothNormals = smoothNormals;
+
+    if (!deferReload) {
+        reload();
+    }
+}
+
+void CesiumTileset::setShowCreditsOnScreen(bool showCreditsOnScreen, bool deferReload) {
+    _pTileset->getOptions().showCreditsOnScreen = showCreditsOnScreen;
+
+    if (!deferReload) {
+        reload();
+    }
+}
+
+void CesiumTileset::setPointSize(double pointSize, bool deferReload) {
+    _pointSize = pointSize;
+
+    if (!deferReload) {
+        reload();
+    }
+}
+
+void CesiumTileset::setMaximumScreenSpaceError(double maximumScreenSpaceError) {
+    _pTileset->getOptions().maximumScreenSpaceError = maximumScreenSpaceError;
+}
+
+void CesiumTileset::setPreloadAncestors(bool preloadAncestors) {
+    _pTileset->getOptions().preloadAncestors = preloadAncestors;
+}
+
+void CesiumTileset::setPreloadSiblings(bool preloadSiblings) {
+    _pTileset->getOptions().preloadSiblings = preloadSiblings;
+}
+
+void CesiumTileset::setForbidHoles(bool forbidHoles) {
+    _pTileset->getOptions().forbidHoles = forbidHoles;
+}
+
+void CesiumTileset::setMaximumSimultaneousTileLoads(uint32_t maximumSimultaneousTileLoads) {
+    _pTileset->getOptions().maximumSimultaneousTileLoads = maximumSimultaneousTileLoads;
+}
+
+void CesiumTileset::setMaximumCachedBytes(uint64_t maximumCachedBytes) {
+    _pTileset->getOptions().maximumCachedBytes = static_cast<int64_t>(maximumCachedBytes);
+}
+
+void CesiumTileset::setLoadingDescendantLimit(uint32_t loadingDescendentLimit) {
+    _pTileset->getOptions().loadingDescendantLimit = loadingDescendentLimit;
+}
+
+void CesiumTileset::setEnableFrustumCulling(bool enableFrustumCulling) {
+    _pTileset->getOptions().enableFrustumCulling = enableFrustumCulling;
+}
+
+void CesiumTileset::setEnableFogCulling(bool enableFogCulling) {
+    _pTileset->getOptions().enableFogCulling = enableFogCulling;
+}
+
+void CesiumTileset::setEnforceCulledScreenSpaceError(bool enforceCulledScreenSpaceError) {
+    _pTileset->getOptions().enforceCulledScreenSpaceError = enforceCulledScreenSpaceError;
+}
+
+void CesiumTileset::setCulledScreenSpaceError(double culledScreenSpaceError) {
+    _pTileset->getOptions().culledScreenSpaceError = culledScreenSpaceError;
+}
+
+void CesiumTileset::setMainThreadLoadingTimeLimit(double mainThreadLoadingTimeLimit) {
+    _pTileset->getOptions().mainThreadLoadingTimeLimit = mainThreadLoadingTimeLimit;
+}
+
 void CesiumTileset::updateRasterOverlayAlpha(uint64_t rasterOverlayIndex, double alpha) {
     _pContext->getSubsystem().updateRasterOverlayAlpha(*_pTileset.get(), rasterOverlayIndex, alpha);
 }
@@ -169,60 +274,31 @@ void CesiumTileset::updateShaderInput(const pxr::SdfPath& shaderPath, const pxr:
     _pContext->getSubsystem().updateShaderInput(*_pTileset.get(), shaderPath, attributeName);
 }
 
-void CesiumTileset::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
-    if (!UsdUtil::primExists(_pContext->getUsdStage(), _path)) {
-        // TfNotice can be slow, and sometimes we get a frame or two before we actually get a chance to react on it.
-        // This guard prevents us from crashing if the prim no longer exists.
-        return;
-    }
-
-    updateTransform();
-    updateView(viewports, waitForLoadingTiles);
-
-    if (!_extentSet) {
-        _extentSet = updateExtent();
-    }
-
+void CesiumTileset::onUpdateFrame(
+    const std::vector<Cesium3DTilesSelection::ViewState>& viewStates,
+    const glm::dmat4& ecefToPrimWorldTransform,
+    bool waitForLoadingTiles) {
+    updateTransform(ecefToPrimWorldTransform);
+    updateView(viewStates, waitForLoadingTiles);
     updateLoadStatus();
 }
 
-void CesiumTileset::updateTransform() {
-    // computeEcefToPrimWorldTransform is a slightly expensive operation to do every frame but it is simple
-    // and exhaustive; it reacts to USD scene graph changes, up-axis changes, meters-per-unit changes, and georeference
-    // origin changes without us needing to subscribe to any events.
-    //
-    // The faster approach would be to subscribe to change events for _worldPosition, _worldOrientation, _worldScale.
-    // Alternatively, we could register a listener with Tf::Notice but this has the downside of only notifying us
-    // about changes to the current prim and not its ancestor prims. Also Tf::Notice may notify us in a thread other
-    // than the main thread and we would have to be careful to synchronize updates to Fabric in the main thread.
-    const auto georeferencePath = getResolvedGeoreferencePath();
-    const auto ecefToPrimWorldTransform = UsdUtil::computeEcefToPrimWorldTransform(*_pContext, georeferencePath, _path);
-
+void CesiumTileset::updateTransform(const glm::dmat4& ecefToPrimWorldTransform) {
     // Check for transform changes and update prims accordingly
     if (ecefToPrimWorldTransform != _ecefToPrimWorldTransform) {
         _ecefToPrimWorldTransform = ecefToPrimWorldTransform;
         _pContext->getSubsystem().setTilesetTransform(_tilesetId, ecefToPrimWorldTransform);
-        _extentSet = updateExtent();
     }
 }
 
-void CesiumTileset::updateView(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
-    const auto visible = UsdUtil::isPrimVisible(_pContext->getUsdStage(), _path);
-
-    if (visible && !getSuspendUpdate()) {
-        // Go ahead and select some tiles
-        const auto georeferencePath = getResolvedGeoreferencePath();
-
-        _viewStates.clear();
-        for (const auto& viewport : viewports) {
-            _viewStates.push_back(
-                UsdUtil::computeViewState(*_pContext, georeferencePath, _path, viewport, getEllipsoid()));
-        }
-
+void CesiumTileset::updateView(
+    const std::vector<Cesium3DTilesSelection::ViewState>& viewStates,
+    bool waitForLoadingTiles) {
+    if (_visible && !_suspendUpdate) {
         if (waitForLoadingTiles) {
-            _pViewUpdateResult = &_pTileset->updateViewGroupOffline(_viewGroup, _viewStates);
+            _pViewUpdateResult = &_pTileset->updateViewGroupOffline(_viewGroup, viewStates);
         } else {
-            _pViewUpdateResult = &_pTileset->updateViewGroup(_viewGroup, _viewStates);
+            _pViewUpdateResult = &_pTileset->updateViewGroup(_viewGroup, viewStates);
         }
 
         _pTileset->loadTiles();
@@ -258,37 +334,6 @@ void CesiumTileset::updateView(const std::span<const Viewport>& viewports, bool 
             }
         }
     }
-}
-
-bool CesiumTileset::updateExtent() {
-    const auto pRootTile = _pTileset->getRootTile();
-    if (!pRootTile) {
-        return false;
-    }
-
-    const auto cesiumTileset = UsdUtil::getCesiumTileset(_pContext->getUsdStage(), _path);
-    const auto boundable = pxr::UsdGeomBoundable(cesiumTileset);
-    if (!UsdUtil::isSchemaValid(boundable)) {
-        return false;
-    }
-
-    const auto& boundingVolume = pRootTile->getBoundingVolume();
-    const auto ecefObb = Cesium3DTiles::getOrientedBoundingBoxFromBoundingVolume(boundingVolume, getEllipsoid());
-    const auto georeferencePath = getResolvedGeoreferencePath();
-    const auto ecefToStageTransform = UsdUtil::computeEcefToStageTransform(*_pContext, georeferencePath);
-    const auto primObb = ecefObb.transform(ecefToStageTransform);
-    const auto primAabb = primObb.toAxisAligned();
-
-    const auto bottomLeft = glm::dvec3(primAabb.minimumX, primAabb.minimumY, primAabb.minimumZ);
-    const auto topRight = glm::dvec3(primAabb.maximumX, primAabb.maximumY, primAabb.maximumZ);
-
-    pxr::VtArray<pxr::GfVec3f> extent = {
-        UsdUtil::glmToUsdVector(glm::fvec3(bottomLeft)),
-        UsdUtil::glmToUsdVector(glm::fvec3(topRight)),
-    };
-
-    boundable.GetExtentAttr().Set(extent);
-    return true;
 }
 
 void CesiumTileset::updateLoadStatus() {
