@@ -1,7 +1,6 @@
 #pragma once
 
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/KitBroadcast.h"
 
 #include <omni/fabric/IToken.h>
 
@@ -17,6 +16,8 @@ namespace cesium::omniverse {
 class Context;
 class FabricResourceManager;
 class ILogger;
+class KitBroadcast;
+class KitIonServerManager;
 class KitLogger;
 class KitSettings;
 class SubsystemPrepareRendererResources;
@@ -33,7 +34,7 @@ class KitSubsystem final : public ISubsystem {
     void setTilesetTransform(int64_t tilesetId, const glm::dmat4& ecefToPrimWorldTransform) override;
     [[nodiscard]] std::string printStage() const override;
     [[nodiscard]] std::shared_ptr<SubsystemPrepareRendererResources>
-    createPrepareRendererResources(Context* pContext, OmniTileset* pTileset) override;
+    createPrepareRendererResources(Context* pContext, CesiumTileset* pTileset) override;
     [[nodiscard]] bool materialHasCesiumNodes(const pxr::SdfPath& materialPath) const override;
     [[nodiscard]] bool
     isShaderConnectedToMaterial(const pxr::SdfPath& materialPath, const pxr::SdfPath& shaderPath) const override;
@@ -55,20 +56,23 @@ class KitSubsystem final : public ISubsystem {
         const pxr::TfToken& attributeName) const override;
     void setContentVisiblity(void* pRenderResources, bool visible) const override;
     [[nodiscard]] std::shared_ptr<ILogger> getLogger() const override;
-    [[nodiscard]] const ISettings& getSettings() const override;
-    [[nodiscard]] const IBroadcast& getBroadcast() const override;
+    [[nodiscard]] CesiumIonSessionManager& getSessionManager() const override;
 
     [[nodiscard]] const omni::fabric::Token& getCesiumMdlPathToken() const;
     [[nodiscard]] const FabricResourceManager& getFabricResourceManager() const;
     [[nodiscard]] FabricResourceManager& getFabricResourceManager();
     [[nodiscard]] omni::fabric::StageReaderWriter& getFabricStage() const;
+    [[nodiscard]] const KitIonServerManager& getKitIonServerManager() const;
+    [[nodiscard]] KitIonServerManager& getKitIonServerManager();
+    [[nodiscard]] const KitBroadcast& getKitBroadcast() const;
 
   private:
     omni::fabric::Token _cesiumMdlPathToken;
     std::unique_ptr<FabricResourceManager> _pFabricResourceManager;
     std::shared_ptr<KitLogger> _pLogger;
     std::unique_ptr<KitSettings> _pSettings;
-    std::unique_ptr<KitBroadcast> _pBroadcast;
+    std::unique_ptr<KitBroadcast> _pKitBroadcast;
+    std::unique_ptr<KitIonServerManager> _pKitIonServerManager;
     std::unique_ptr<omni::fabric::StageReaderWriter> _pFabricStage;
 };
 

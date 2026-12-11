@@ -1,10 +1,7 @@
 #include "cesium/omniverse/OmniTileMapServiceRasterOverlay.h"
 
 #include "cesium/omniverse/AssetRegistry.h"
-#include "cesium/omniverse/Context.h"
-#include "cesium/omniverse/GltfUtil.h"
-#include "cesium/omniverse/ILogger.h"
-#include "cesium/omniverse/OmniGeoreference.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumRasterOverlays/TileMapServiceRasterOverlay.h>
@@ -22,18 +19,14 @@
 
 namespace cesium::omniverse {
 
-OmniTileMapServiceRasterOverlay::OmniTileMapServiceRasterOverlay(Context* pContext, const pxr::SdfPath& path)
-    : OmniRasterOverlay(pContext, path) {
-    reload();
-}
-
-CesiumRasterOverlays::RasterOverlay* OmniTileMapServiceRasterOverlay::getRasterOverlay() const {
-    return _pTileMapServiceRasterOverlay.get();
-}
+OmniTileMapServiceRasterOverlay::OmniTileMapServiceRasterOverlay(
+    UsdManager* pUsdManager,
+    const pxr::SdfPath& path)
+    : OmniRasterOverlay(pContext, pUsdManager, path) {}
 
 std::string OmniTileMapServiceRasterOverlay::getUrl() const {
     const auto cesiumTileMapServiceRasterOverlay =
-        UsdUtil::getCesiumTileMapServiceRasterOverlay(_pContext->getUsdStage(), _path);
+        UsdUtil::getCesiumTileMapServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileMapServiceRasterOverlay)) {
         return "";
     }
@@ -45,7 +38,7 @@ std::string OmniTileMapServiceRasterOverlay::getUrl() const {
 
 int OmniTileMapServiceRasterOverlay::getMinimumZoomLevel() const {
     const auto cesiumTileMapServiceRasterOverlay =
-        UsdUtil::getCesiumTileMapServiceRasterOverlay(_pContext->getUsdStage(), _path);
+        UsdUtil::getCesiumTileMapServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileMapServiceRasterOverlay)) {
         return 0;
     }
@@ -57,7 +50,7 @@ int OmniTileMapServiceRasterOverlay::getMinimumZoomLevel() const {
 
 int OmniTileMapServiceRasterOverlay::getMaximumZoomLevel() const {
     const auto cesiumTileMapServiceRasterOverlay =
-        UsdUtil::getCesiumTileMapServiceRasterOverlay(_pContext->getUsdStage(), _path);
+        UsdUtil::getCesiumTileMapServiceRasterOverlay(_pUsdManager->getUsdStage(), _path);
     if (!UsdUtil::isSchemaValid(cesiumTileMapServiceRasterOverlay)) {
         return 10;
     }
@@ -74,30 +67,9 @@ bool OmniTileMapServiceRasterOverlay::getSpecifyZoomLevels() const {
         return false;
     }
 
-    bool value;
-    cesiumTileMapServiceRasterOverlay.GetSpecifyZoomLevelsAttr().Get(&value);
-    return value;
-}
-
-void OmniTileMapServiceRasterOverlay::reload() {
-    const auto rasterOverlayName = UsdUtil::getName(_pContext->getUsdStage(), _path);
-
-    auto options = createRasterOverlayOptions();
-
-    options.loadErrorCallback = [this](const CesiumRasterOverlays::RasterOverlayLoadFailureDetails& error) {
-        _pContext->getLogger()->error(error.message);
-    };
-
-    CesiumRasterOverlays::TileMapServiceRasterOverlayOptions tmsOptions;
-    const auto specifyZoomLevels = getSpecifyZoomLevels();
-
-    if (specifyZoomLevels) {
-        tmsOptions.minimumLevel = getMinimumZoomLevel();
-        tmsOptions.maximumLevel = getMaximumZoomLevel();
-    }
-
-    _pTileMapServiceRasterOverlay = new CesiumRasterOverlays::TileMapServiceRasterOverlay(
-        rasterOverlayName, getUrl(), std::vector<CesiumAsync::IAssetAccessor::THeader>(), tmsOptions, options);
+    bool specifyZoomLevels;
+    cesiumTileMapServiceRasterOverlay.GetSpecifyZoomLevelsAttr().Get(&specifyZoomLevels);
+    return specifyZoomLevels;
 }
 
 } // namespace cesium::omniverse

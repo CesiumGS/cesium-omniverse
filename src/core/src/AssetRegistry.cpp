@@ -1,5 +1,9 @@
 #include "cesium/omniverse/AssetRegistry.h"
 
+#include "cesium/omniverse/CesiumAssetRegistry.h"
+#include "cesium/omniverse/CesiumIonSession.h"
+#include "cesium/omniverse/CesiumIonSessionManager.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/OmniCartographicPolygon.h"
@@ -17,6 +21,8 @@
 #include "cesium/omniverse/UsdUtil.h"
 #include "cesium/omniverse/Viewport.h"
 
+#include <Cesium3DTilesSelection/ViewState.h>
+
 namespace cesium::omniverse {
 
 AssetRegistry::AssetRegistry(Context* pContext)
@@ -26,12 +32,25 @@ AssetRegistry::~AssetRegistry() = default;
 
 void AssetRegistry::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     for (const auto& pTileset : _tilesets) {
-        pTileset->onUpdateFrame(viewports, waitForLoadingTiles);
+        CesiumTileset* pCesiumTileset = _pContext->getAssetRegistry().getTileset(pTileset->getPath());
+        if (pCesiumTileset) {
+            const auto& viewStates = pTileset->onUpdateFrame(viewports, *pCesiumTileset);
+            pCesiumTileset->onUpdateFrame(viewStates, waitForLoadingTiles);
+        }
+    }
+
+    for (const auto& pIonServer : _ionServers) {
+        _pContext->getCesiumIonSessionManager()
+            .getOrCreateSession(
+                pIonServer->getIonServerUrl(),
+                pIonServer->getIonServerApiUrl(),
+                pIonServer->getIonServerApplicationId())
+            ->tick();
     }
 }
 
 OmniData& AssetRegistry::addData(const pxr::SdfPath& path) {
-    return *_datas.insert(_datas.end(), std::make_unique<OmniData>(_pContext, path))->get();
+    return *_datas.insert(_datas.end(), std::make_unique<OmniData>(_pUsdManager, path))->get();
 }
 
 void AssetRegistry::removeData(const pxr::SdfPath& path) {
@@ -79,7 +98,7 @@ const std::vector<std::unique_ptr<OmniEllipsoid>>& AssetRegistry::getEllipsoids(
 }
 
 OmniTileset& AssetRegistry::addTileset(const pxr::SdfPath& path) {
-    return *_tilesets.insert(_tilesets.end(), std::make_unique<OmniTileset>(_pContext, path, _tilesetId++))->get();
+    return *_tilesets.insert(_tilesets.end(), std::make_unique<OmniTileset>(_pUsdManager, path))->get();
 }
 
 void AssetRegistry::removeTileset(const pxr::SdfPath& path) {
@@ -102,7 +121,7 @@ const std::vector<std::unique_ptr<OmniTileset>>& AssetRegistry::getTilesets() co
 
 OmniIonRasterOverlay& AssetRegistry::addIonRasterOverlay(const pxr::SdfPath& path) {
     return *_ionRasterOverlays
-                .insert(_ionRasterOverlays.end(), std::make_unique<OmniIonRasterOverlay>(_pContext, path))
+                .insert(_ionRasterOverlays.end(), std::make_unique<OmniIonRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
@@ -137,7 +156,9 @@ const std::vector<std::unique_ptr<OmniIonRasterOverlay>>& AssetRegistry::getIonR
 
 OmniPolygonRasterOverlay& AssetRegistry::addPolygonRasterOverlay(const pxr::SdfPath& path) {
     return *_polygonRasterOverlays
-                .insert(_polygonRasterOverlays.end(), std::make_unique<OmniPolygonRasterOverlay>(_pContext, path))
+                .insert(
+                    _polygonRasterOverlays.end(),
+                    std::make_unique<OmniPolygonRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
@@ -161,7 +182,7 @@ OmniWebMapServiceRasterOverlay& AssetRegistry::addWebMapServiceRasterOverlay(con
     return *_webMapServiceRasterOverlays
                 .insert(
                     _webMapServiceRasterOverlays.end(),
-                    std::make_unique<OmniWebMapServiceRasterOverlay>(_pContext, path))
+                    std::make_unique<OmniWebMapServiceRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
@@ -185,7 +206,7 @@ OmniTileMapServiceRasterOverlay& AssetRegistry::addTileMapServiceRasterOverlay(c
     return *_tileMapServiceRasterOverlays
                 .insert(
                     _tileMapServiceRasterOverlays.end(),
-                    std::make_unique<OmniTileMapServiceRasterOverlay>(_pContext, path))
+                    std::make_unique<OmniTileMapServiceRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
@@ -209,7 +230,7 @@ OmniWebMapTileServiceRasterOverlay& AssetRegistry::addWebMapTileServiceRasterOve
     return *_webMapTileServiceRasterOverlays
                 .insert(
                     _webMapTileServiceRasterOverlays.end(),
-                    std::make_unique<OmniWebMapTileServiceRasterOverlay>(_pContext, path))
+                    std::make_unique<OmniWebMapTileServiceRasterOverlay>(_pContext, _pUsdManager, path))
                 ->get();
 }
 
@@ -314,7 +335,7 @@ const std::vector<std::unique_ptr<OmniGlobeAnchor>>& AssetRegistry::getGlobeAnch
 }
 
 OmniIonServer& AssetRegistry::addIonServer(const pxr::SdfPath& path) {
-    return *_ionServers.insert(_ionServers.end(), std::make_unique<OmniIonServer>(_pContext, path))->get();
+    return *_ionServers.insert(_ionServers.end(), std::make_unique<OmniIonServer>(_pUsdManager, path))->get();
 }
 
 void AssetRegistry::removeIonServer(const pxr::SdfPath& path) {
@@ -343,9 +364,61 @@ OmniIonServer* AssetRegistry::getFirstIonServer() const {
     return _ionServers.front().get();
 }
 
+OmniIonServer* AssetRegistry::getCurrentIonServer() const {
+    const auto pData = getFirstData();
+
+    if (!pData) {
+        return getFirstIonServer();
+    }
+
+    const auto selectedIonServerPath = pData->getSelectedIonServerPath();
+
+    if (selectedIonServerPath.IsEmpty()) {
+        return getFirstIonServer();
+    }
+
+    const auto pIonServer = getIonServer(selectedIonServerPath);
+
+    if (!pIonServer) {
+        return getFirstIonServer();
+    }
+
+    return pIonServer;
+}
+
+std::optional<CesiumIonClient::Token> AssetRegistry::getDefaultToken() const {
+    const auto pCurrentIonServer = getCurrentIonServer();
+
+    if (!pCurrentIonServer) {
+        return std::nullopt;
+    }
+
+    auto token = pCurrentIonServer->getToken();
+
+    if (token.token.empty()) {
+        return std::nullopt;
+    }
+
+    return token;
+}
+
+void AssetRegistry::setDefaultToken(const CesiumIonClient::Token& token) {
+    if (token.token.empty()) {
+        return;
+    }
+
+    const auto pCurrentIonServer = getCurrentIonServer();
+
+    if (!pCurrentIonServer) {
+        return;
+    }
+
+    pCurrentIonServer->setToken(token);
+}
+
 OmniCartographicPolygon& AssetRegistry::addCartographicPolygon(const pxr::SdfPath& path) {
     return *_cartographicPolygons
-                .insert(_cartographicPolygons.end(), std::make_unique<OmniCartographicPolygon>(_pContext, path))
+                .insert(_cartographicPolygons.end(), std::make_unique<OmniCartographicPolygon>(_pUsdManager, path))
                 ->get();
 }
 
@@ -380,6 +453,12 @@ AssetType AssetRegistry::getAssetType(const pxr::SdfPath& path) const {
         return AssetType::ION_RASTER_OVERLAY;
     } else if (getPolygonRasterOverlay(path)) {
         return AssetType::POLYGON_RASTER_OVERLAY;
+    } else if (getWebMapServiceRasterOverlay(path)) {
+        return AssetType::WEB_MAP_SERVICE_RASTER_OVERLAY;
+    } else if (getTileMapServiceRasterOverlay(path)) {
+        return AssetType::TILE_MAP_SERVICE_RASTER_OVERLAY;
+    } else if (getWebMapTileServiceRasterOverlay(path)) {
+        return AssetType::WEB_MAP_TILE_SERVICE_RASTER_OVERLAY;
     } else if (getGeoreference(path)) {
         return AssetType::GEOREFERENCE;
     } else if (getIonServer(path)) {
@@ -404,6 +483,9 @@ void AssetRegistry::clear() {
     _tilesets.clear();
     _ionRasterOverlays.clear();
     _polygonRasterOverlays.clear();
+    _webMapServiceRasterOverlays.clear();
+    _tileMapServiceRasterOverlays.clear();
+    _webMapTileServiceRasterOverlays.clear();
     _georeferences.clear();
     _globeAnchors.clear();
     _ionServers.clear();

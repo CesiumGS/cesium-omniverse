@@ -1,61 +1,81 @@
-#include "cesium/omniverse/CesiumIonServerManager.h"
+#include "cesium/omniverse/KitIonServerManager.h"
 
 #include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CesiumIonSession.h"
+#include "cesium/omniverse/CesiumIonSessionManager.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
-#include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ISubsystem.h"
+#include "cesium/omniverse/KitBroadcast.h"
+#include "cesium/omniverse/KitSettings.h"
+#include "cesium/omniverse/KitSubsystem.h"
 #include "cesium/omniverse/OmniData.h"
 #include "cesium/omniverse/OmniIonRasterOverlay.h"
 #include "cesium/omniverse/OmniIonServer.h"
 #include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/TokenTroubleshootingDetails.h"
+#include "cesium/omniverse/UsdManager.h"
 
 #include <CesiumIonClient/Connection.h>
 
 namespace cesium::omniverse {
 
-CesiumIonServerManager::CesiumIonServerManager(Context* pContext)
-    : _pContext(pContext) {}
+namespace {
 
-void CesiumIonServerManager::onUpdateFrame() {
-    const auto& ionServers = _pContext->getAssetRegistry().getIonServers();
+std::unique_ptr<CesiumIonSessionManager>
+createSessionManager(const Context& context, const KitSettings& settings, const KitBroadcast& broadcast) {
+    auto getAccessTokensCallback = [&settings]() { return settings.getAccessTokens(); };
+    auto setAccessTokensCallback = [&settings](const AccessToken& accessToken) {
+        return settings.setAccessToken(accessToken);
+    };
+    auto removeAccessTokenCallback = [&settings](const std::string& ionApiUrl) {
+        settings.removeAccessToken(ionApiUrl);
+    };
+    auto connectionUpdatedCallback = [&broadcast]() { broadcast.connectionUpdated(); };
+    auto profileUpdatedCallback = [&broadcast]() { broadcast.profileUpdated(); };
+    auto assetsUpdatedCallback = [&broadcast]() { broadcast.assetsUpdated(); };
+    auto tokensUpdatedCallback = [&broadcast]() { broadcast.tokensUpdated(); };
 
-    for (const auto& pIonServer : ionServers) {
-        pIonServer->getSession()->tick();
-    }
+    return std::make_unique<CesiumIonSessionManager>(
+        &context,
+        std::move(getAccessTokensCallback),
+        std::move(setAccessTokensCallback),
+        std::move(removeAccessTokenCallback),
+        std::move(connectionUpdatedCallback),
+        std::move(profileUpdatedCallback),
+        std::move(assetsUpdatedCallback),
+        std::move(tokensUpdatedCallback));
 }
 
-void CesiumIonServerManager::setProjectDefaultToken(const CesiumIonClient::Token& token) {
-    if (token.token.empty()) {
-        return;
-    }
+} // namespace
 
-    const auto pCurrentIonServer = getCurrentIonServer();
+KitIonServerManager::KitIonServerManager(
+    const Context* pContext,
+    UsdManager* pUsdManager,
+    const KitSettings* pKitSettings,
+    const KitBroadcast* pKitBroadcast)
+    : _pUsdManager(pUsdManager)
+    , _pKitSettings(pKitSettings)
+    , _pKitBroadcast(pKitBroadcast)
+    , _pSessionManager(createSessionManager(*pContext, *pKitSettings, *pKitBroadcast)) {}
 
-    if (!pCurrentIonServer) {
-        return;
-    }
-
-    pCurrentIonServer->setToken(token);
-}
-
-void CesiumIonServerManager::updateTokenTroubleshootingDetails(
+void KitIonServerManager::updateTokenTroubleshootingDetails(
     int64_t ionAssetId,
     const std::string& token,
     uint64_t eventId,
     TokenTroubleshootingDetails& details) {
-    const auto pSession = getCurrentIonSession();
-    if (!pSession) {
-        // TODO: Signal an error.
+    const auto pIonSession = getCurrentIonSession();
+    if (!pIonSession) {
         return;
     }
 
     details.showDetails = true;
 
     const auto pConnection = std::make_shared<CesiumIonClient::Connection>(
-        pSession->getAsyncSystem(), pSession->getAssetAccessor(), token, pSession->getApplicationData().value());
+        pIonSession->getAsyncSystem(),
+        pIonSession->getAssetAccessor(),
+        token,
+        pIonSession->getApplicationData().value());
 
     pConnection->me()
         .thenInMainThread(
@@ -63,19 +83,21 @@ void CesiumIonServerManager::updateTokenTroubleshootingDetails(
                 details.isValid = profile.value.has_value();
                 return pConnection->asset(ionAssetId);
             })
-        .thenInMainThread([this, pConnection, &details](CesiumIonClient::Response<CesiumIonClient::Asset>&& asset) {
-            details.allowsAccessToAsset = asset.value.has_value();
+        .thenInMainThread(
+            [pIonSession, pConnection, &details](CesiumIonClient::Response<CesiumIonClient::Asset>&& asset) {
+                details.allowsAccessToAsset = asset.value.has_value();
 
-            const auto pIonSession = getCurrentIonSession();
-            pIonSession->resume();
-            const std::optional<CesiumIonClient::Connection>& userConnection = pIonSession->getConnection();
-            if (!userConnection) {
-                CesiumIonClient::Response<CesiumIonClient::TokenList> result{};
-                return pIonSession->getAsyncSystem().createResolvedFuture(std::move(result));
-            }
+                pIonSession->resume();
 
-            return userConnection.value().tokens();
-        })
+                const std::optional<CesiumIonClient::Connection>& userConnection = pIonSession->getConnection();
+
+                if (!userConnection) {
+                    CesiumIonClient::Response<CesiumIonClient::TokenList> result{};
+                    return pIonSession->getAsyncSystem().createResolvedFuture(std::move(result));
+                }
+
+                return userConnection.value().tokens();
+            })
         .thenInMainThread(
             [this, pConnection, &details, eventId](CesiumIonClient::Response<CesiumIonClient::TokenList>&& tokens) {
                 if (tokens.value.has_value()) {
@@ -83,10 +105,11 @@ void CesiumIonServerManager::updateTokenTroubleshootingDetails(
                         tokens.value.value().items, &CesiumIonClient::Token::token, pConnection->getAccessToken());
                 }
 
-                _pContext->getSubsystem().getBroadcast().sendMessageToBus(eventId);
+                _pKitBroadcast->sendMessageToBus(eventId);
             });
 }
-void CesiumIonServerManager::updateAssetTroubleshootingDetails(
+
+void KitIonServerManager::updateAssetTroubleshootingDetails(
     int64_t ionAssetId,
     uint64_t eventId,
     AssetTroubleshootingDetails& details) {
@@ -99,90 +122,49 @@ void CesiumIonServerManager::updateAssetTroubleshootingDetails(
         ->asset(ionAssetId)
         .thenInMainThread([this, eventId, &details](CesiumIonClient::Response<CesiumIonClient::Asset>&& asset) {
             details.assetExistsInUserAccount = asset.value.has_value();
-            _pContext->getSubsystem().getBroadcast().sendMessageToBus(eventId);
+            _pKitBroadcast->sendMessageToBus(eventId);
         });
 }
 
-OmniIonServer* CesiumIonServerManager::getCurrentIonServer() const {
-    const auto pData = _pContext->getAssetRegistry().getFirstData();
-
-    if (!pData) {
-        return _pContext->getAssetRegistry().getFirstIonServer();
-    }
-
-    const auto selectedIonServerPath = pData->getSelectedIonServerPath();
-
-    if (selectedIonServerPath.IsEmpty()) {
-        return _pContext->getAssetRegistry().getFirstIonServer();
-    }
-
-    const auto pIonServer = _pContext->getAssetRegistry().getIonServer(selectedIonServerPath);
-
-    if (!pIonServer) {
-        return _pContext->getAssetRegistry().getFirstIonServer();
-    }
-
-    return pIonServer;
+CesiumIonSessionManager& KitIonServerManager::getSessionManager() {
+    return *_pSessionManager;
 }
 
-void CesiumIonServerManager::connectToIon() {
-    const auto pCurrentIonServer = getCurrentIonServer();
+void KitIonServerManager::connectToIon() {
+    const auto pCurrentIonSession = getCurrentIonSession();
 
-    if (!pCurrentIonServer) {
+    if (!pCurrentIonSession) {
         return;
     }
 
-    pCurrentIonServer->getSession()->connect();
+    pCurrentIonSession->connect();
 }
 
-std::shared_ptr<CesiumIonSession> CesiumIonServerManager::getCurrentIonSession() const {
-    // A lot of UI code will end up calling the session prior to us actually having a stage. The user won't see this
-    // but some major segfaults will occur without this check.
-    if (!_pContext->hasUsdStage()) {
-        return nullptr;
-    }
-
-    const auto pCurrentIonServer = getCurrentIonServer();
+std::shared_ptr<CesiumIonSession> KitIonServerManager::getCurrentIonSession() const {
+    const auto pCurrentIonServer = _pUsdManager->getAssetRegistry().getCurrentIonServer();
 
     if (!pCurrentIonServer) {
         return nullptr;
     }
 
-    return pCurrentIonServer->getSession();
+    return _pSessionManager->getOrCreateSession(
+        pCurrentIonServer->getIonServerUrl(),
+        pCurrentIonServer->getIonServerApiUrl(),
+        pCurrentIonServer->getIonServerApplicationId());
 }
 
-std::optional<CesiumIonClient::Token> CesiumIonServerManager::getDefaultToken() const {
-    const auto pCurrentIonServer = getCurrentIonServer();
-
-    if (!pCurrentIonServer) {
-        return std::nullopt;
-    }
-
-    auto token = pCurrentIonServer->getToken();
-
-    if (token.token.empty()) {
-        return std::nullopt;
-    }
-
-    return token;
-}
-
-SetDefaultTokenResult CesiumIonServerManager::getSetDefaultTokenResult() const {
+SetDefaultTokenResult KitIonServerManager::getSetDefaultTokenResult() const {
     return _lastSetTokenResult;
 }
 
-bool CesiumIonServerManager::isDefaultTokenSet() const {
-    return getDefaultToken().has_value();
-}
+void KitIonServerManager::createToken(const std::string& name) {
+    const auto pCurrentIonSession = getCurrentIonSession();
 
-void CesiumIonServerManager::createToken(const std::string& name) {
-    const auto pCurrentIonServer = getCurrentIonServer();
-
-    if (!pCurrentIonServer) {
+    if (!pCurrentIonSession) {
         return;
     }
 
-    const auto pConnection = pCurrentIonServer->getSession()->getConnection();
+    const auto pConnection = pCurrentIonSession->getConnection();
 
     if (!pConnection.has_value()) {
         _lastSetTokenResult = SetDefaultTokenResult{
@@ -195,7 +177,7 @@ void CesiumIonServerManager::createToken(const std::string& name) {
     pConnection->createToken(name, {"assets:read"}, std::vector<int64_t>{1}, std::nullopt)
         .thenInMainThread([this](CesiumIonClient::Response<CesiumIonClient::Token>&& response) {
             if (response.value) {
-                setProjectDefaultToken(response.value.value());
+                _pUsdManager->getAssetRegistry().setDefaultToken(response.value.value());
 
                 _lastSetTokenResult = SetDefaultTokenResult{
                     SetDefaultTokenResultCode::OK,
@@ -211,17 +193,17 @@ void CesiumIonServerManager::createToken(const std::string& name) {
                 };
             }
 
-            _pContext->getSubsystem().getBroadcast().setDefaultTokenComplete();
+            _pKitBroadcast->setDefaultTokenComplete();
         });
 }
-void CesiumIonServerManager::selectToken(const CesiumIonClient::Token& token) {
-    const auto pCurrentIonServer = getCurrentIonServer();
+void KitIonServerManager::selectToken(const CesiumIonClient::Token& token) {
+    const auto pCurrentIonSession = getCurrentIonSession();
 
-    if (!pCurrentIonServer) {
+    if (!pCurrentIonSession) {
         return;
     }
 
-    const auto& connection = pCurrentIonServer->getSession()->getConnection();
+    const auto& connection = pCurrentIonSession->getConnection();
 
     if (!connection.has_value()) {
         _lastSetTokenResult = SetDefaultTokenResult{
@@ -229,7 +211,7 @@ void CesiumIonServerManager::selectToken(const CesiumIonClient::Token& token) {
             std::string(SetDefaultTokenResultMessages::NOT_CONNECTED_TO_ION_MESSAGE),
         };
     } else {
-        setProjectDefaultToken(token);
+        _pUsdManager->getAssetRegistry().setDefaultToken(token);
 
         _lastSetTokenResult = SetDefaultTokenResult{
             SetDefaultTokenResultCode::OK,
@@ -237,25 +219,23 @@ void CesiumIonServerManager::selectToken(const CesiumIonClient::Token& token) {
         };
     }
 
-    _pContext->getSubsystem().getBroadcast().setDefaultTokenComplete();
+    _pKitBroadcast->setDefaultTokenComplete();
 }
-void CesiumIonServerManager::specifyToken(const std::string& token) {
-    const auto pCurrentIonServer = getCurrentIonServer();
+void KitIonServerManager::specifyToken(const std::string& token) {
+    const auto pCurrentIonSession = getCurrentIonSession();
 
-    if (!pCurrentIonServer) {
+    if (!pCurrentIonSession) {
         return;
     }
 
-    const auto pSession = pCurrentIonServer->getSession();
-
-    pSession->findToken(token).thenInMainThread(
+    pCurrentIonSession->findToken(token).thenInMainThread(
         [this, token](CesiumIonClient::Response<CesiumIonClient::Token>&& response) {
             if (response.value) {
-                setProjectDefaultToken(response.value.value());
+                _pUsdManager->getAssetRegistry().setDefaultToken(response.value.value());
             } else {
                 CesiumIonClient::Token t;
                 t.token = token;
-                setProjectDefaultToken(t);
+                _pUsdManager->getAssetRegistry().setDefaultToken(t);
             }
             // We assume the user knows what they're doing if they specify a token not on their account.
             _lastSetTokenResult = SetDefaultTokenResult{
@@ -263,25 +243,25 @@ void CesiumIonServerManager::specifyToken(const std::string& token) {
                 std::string(SetDefaultTokenResultMessages::OK_MESSAGE),
             };
 
-            _pContext->getSubsystem().getBroadcast().setDefaultTokenComplete();
+            _pKitBroadcast->setDefaultTokenComplete();
         });
 }
 
-std::optional<AssetTroubleshootingDetails> CesiumIonServerManager::getAssetTroubleshootingDetails() const {
+std::optional<AssetTroubleshootingDetails> KitIonServerManager::getAssetTroubleshootingDetails() const {
     return _assetTroubleshootingDetails;
 }
-std::optional<TokenTroubleshootingDetails> CesiumIonServerManager::getAssetTokenTroubleshootingDetails() const {
+std::optional<TokenTroubleshootingDetails> KitIonServerManager::getAssetTokenTroubleshootingDetails() const {
     return _assetTokenTroubleshootingDetails;
 }
-std::optional<TokenTroubleshootingDetails> CesiumIonServerManager::getDefaultTokenTroubleshootingDetails() const {
+std::optional<TokenTroubleshootingDetails> KitIonServerManager::getDefaultTokenTroubleshootingDetails() const {
     return _defaultTokenTroubleshootingDetails;
 }
-void CesiumIonServerManager::updateTroubleshootingDetails(
+void KitIonServerManager::updateTroubleshootingDetails(
     const pxr::SdfPath& tilesetPath,
     int64_t tilesetIonAssetId,
     uint64_t tokenEventId,
     uint64_t assetEventId) {
-    const auto pTileset = _pContext->getAssetRegistry().getTileset(tilesetPath);
+    const auto pTileset = _pUsdManager->getAssetRegistry().getTileset(tilesetPath);
 
     if (!pTileset) {
         return;
@@ -307,19 +287,19 @@ void CesiumIonServerManager::updateTroubleshootingDetails(
             tilesetIonAssetId, tilesetIonAccessToken.token, tokenEventId, _assetTokenTroubleshootingDetails.value());
     }
 }
-void CesiumIonServerManager::updateTroubleshootingDetails(
+void KitIonServerManager::updateTroubleshootingDetails(
     const pxr::SdfPath& tilesetPath,
     [[maybe_unused]] int64_t tilesetIonAssetId,
     int64_t rasterOverlayIonAssetId,
     uint64_t tokenEventId,
     uint64_t assetEventId) {
-    const auto pTileset = _pContext->getAssetRegistry().getTileset(tilesetPath);
+    const auto pTileset = _pUsdManager->getAssetRegistry().getTileset(tilesetPath);
     if (!pTileset) {
         return;
     }
 
     const auto pIonRasterOverlay =
-        _pContext->getAssetRegistry().getIonRasterOverlayByIonAssetId(rasterOverlayIonAssetId);
+        _pUsdManager->getAssetRegistry().getIonRasterOverlayByIonAssetId(rasterOverlayIonAssetId);
     if (!pIonRasterOverlay) {
         return;
     }

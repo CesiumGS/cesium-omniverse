@@ -2,23 +2,19 @@
 
 #include "cesium/omniverse/OmniRasterOverlay.h"
 
-#include <CesiumRasterOverlays/WebMapTileServiceRasterOverlay.h>
-#include <CesiumUtility/IntrusivePointer.h>
-
 #include <string>
 
 namespace cesium::omniverse {
 
 class OmniWebMapTileServiceRasterOverlay final : public OmniRasterOverlay {
   public:
-    OmniWebMapTileServiceRasterOverlay(Context* pContext, const pxr::SdfPath& path);
+    OmniWebMapTileServiceRasterOverlay(Context* pContext, UsdManager* pUsdManager, const pxr::SdfPath& path);
     ~OmniWebMapTileServiceRasterOverlay() override = default;
     OmniWebMapTileServiceRasterOverlay(const OmniWebMapTileServiceRasterOverlay&) = delete;
     OmniWebMapTileServiceRasterOverlay& operator=(const OmniWebMapTileServiceRasterOverlay&) = delete;
     OmniWebMapTileServiceRasterOverlay(OmniWebMapTileServiceRasterOverlay&&) noexcept = default;
     OmniWebMapTileServiceRasterOverlay& operator=(OmniWebMapTileServiceRasterOverlay&&) noexcept = default;
 
-    [[nodiscard]] CesiumRasterOverlays::RasterOverlay* getRasterOverlay() const override;
     [[nodiscard]] std::string getUrl() const;
     [[nodiscard]] std::string getLayer() const;
     [[nodiscard]] std::string getTileMatrixSetId() const;
@@ -38,11 +34,5 @@ class OmniWebMapTileServiceRasterOverlay final : public OmniRasterOverlay {
     [[nodiscard]] std::vector<std::string> getTileMatrixSetLabels() const;
     [[nodiscard]] int getRootTilesX() const;
     [[nodiscard]] int getRootTilesY() const;
-
-    void reload() override;
-
-  private:
-    CesiumUtility::IntrusivePointer<CesiumRasterOverlays::WebMapTileServiceRasterOverlay>
-        _pWebMapTileServiceRasterOverlay;
 };
 } // namespace cesium::omniverse

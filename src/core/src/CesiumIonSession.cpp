@@ -1,9 +1,5 @@
-// Copyright 2023 CesiumGS, Inc. and Contributors
-
 #include "cesium/omniverse/CesiumIonSession.h"
 
-#include "cesium/omniverse/Context.h"
-#include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ISettings.h"
 #include "cesium/omniverse/ISubsystem.h"
 
@@ -18,15 +14,20 @@ using namespace CesiumIonClient;
 using namespace cesium::omniverse;
 
 CesiumIonSession::CesiumIonSession(
-    Context* pContext,
     const CesiumAsync::AsyncSystem& asyncSystem,
-    std::shared_ptr<CesiumAsync::IAssetAccessor> pAssetAccessor,
-    std::string ionServerUrl,
-    std::string ionApiUrl,
-    int64_t ionApplicationId)
-    : _pContext(pContext)
-    , _asyncSystem(asyncSystem)
-    , _pAssetAccessor(std::move(pAssetAccessor))
+    const std::shared_ptr<CesiumAsync::IAssetAccessor>& pAssetAccessor,
+    const std::string& ionServerUrl,
+    const std::string& ionApiUrl,
+    int64_t ionApplicationId,
+    const std::function<std::vector<AccessToken>()>& getAccessTokensCallback,
+    const std::function<void(const AccessToken&)>& setAccessTokenCallback,
+    const std::function<void(const std::string&)>& removeAccessTokenCallback,
+    const std::function<void(void)>& connectionUpdatedCallback,
+    const std::function<void(void)>& profileUpdatedCallback,
+    const std::function<void(void)>& assetsUpdatedCallback,
+    const std::function<void(void)>& tokensUpdatedCallback)
+    : _asyncSystem(asyncSystem)
+    , _pAssetAccessor(pAssetAccessor)
     , _connection(std::nullopt)
     , _profile(std::nullopt)
     , _assets(std::nullopt)
@@ -40,9 +41,16 @@ CesiumIonSession::CesiumIonSession(
     , _loadAssetsQueued(false)
     , _loadTokensQueued(false)
     , _authorizeUrl()
-    , _ionServerUrl(std::move(ionServerUrl))
-    , _ionApiUrl(std::move(ionApiUrl))
-    , _ionApplicationId(ionApplicationId) {}
+    , _ionServerUrl(ionServerUrl)
+    , _ionApiUrl(ionApiUrl)
+    , _ionApplicationId(ionApplicationId)
+    , _getAccessTokensCallback(getAccessTokensCallback)
+    , _setAccessTokenCallback(setAccessTokenCallback)
+    , _removeAccessTokenCallback(removeAccessTokenCallback)
+    , _connectionUpdatedCallback(connectionUpdatedCallback)
+    , _profileUpdatedCallback(profileUpdatedCallback)
+    , _assetsUpdatedCallback(assetsUpdatedCallback)
+    , _tokensUpdatedCallback(tokensUpdatedCallback) {}
 
 void CesiumIonSession::connect() {
     if (this->isConnecting() || this->isConnected() || this->isResuming()) {
@@ -114,13 +122,15 @@ void CesiumIonSession::connect() {
             AccessToken token;
             token.ionApiUrl = _ionApiUrl;
             token.accessToken = this->_connection.value().getAccessToken();
-            _pContext->getSubsystem().getSettings().setAccessToken(token);
-            _pContext->getSubsystem().getBroadcast().connectionUpdated();
+            _setAccessTokenCallback(token);
+            _connectionUpdatedCallback();
         })
         .catchInMainThread([this]([[maybe_unused]] std::exception&& e) {
             this->_isConnecting = false;
             this->_connection = std::nullopt;
-            _pContext->getSubsystem().getBroadcast().connectionUpdated();
+            _connectionUpdatedCallback();
+
+            return this->_asyncSystem.createPromise<void>().reject(std::move(e));
         });
 }
 
@@ -129,7 +139,7 @@ void CesiumIonSession::resume() {
         return;
     }
 
-    auto tokens = _pContext->getSubsystem().getSettings().getAccessTokens();
+    auto tokens = _getAccessTokensCallback();
 
     if (tokens.size() < 1) {
         // No existing session to resume.
@@ -177,7 +187,7 @@ void CesiumIonSession::resume() {
                         this->_connection.reset();
                     }
                     this->_isResuming = false;
-                    _pContext->getSubsystem().getBroadcast().connectionUpdated();
+                    _connectionUpdatedCallback();
                     // logResponseErrors(response);
                     if (response.value.has_value()) {
                         this->_connection = std::move(*pConnection);
@@ -187,7 +197,7 @@ void CesiumIonSession::resume() {
         .catchInMainThread([this]([[maybe_unused]] std::exception&& e) {
             this->_isResuming = false;
             this->_connection.reset();
-            _pContext->getSubsystem().getBroadcast().connectionUpdated();
+            _connectionUpdatedCallback();
         });
 }
 
@@ -197,12 +207,11 @@ void CesiumIonSession::disconnect() {
     this->_assets.reset();
     this->_tokens.reset();
 
-    _pContext->getSubsystem().getSettings().removeAccessToken(_ionApiUrl);
-
-    _pContext->getSubsystem().getBroadcast().connectionUpdated();
-    _pContext->getSubsystem().getBroadcast().profileUpdated();
-    _pContext->getSubsystem().getBroadcast().assetsUpdated();
-    _pContext->getSubsystem().getBroadcast().tokensUpdated();
+    _removeAccessTokenCallback(_ionApiUrl);
+    _connectionUpdatedCallback();
+    _profileUpdatedCallback();
+    _assetsUpdatedCallback();
+    _tokensUpdatedCallback();
 }
 
 void CesiumIonSession::tick() {
@@ -222,13 +231,13 @@ void CesiumIonSession::refreshProfile() {
         .thenInMainThread([this](Response<Profile>&& profile) {
             this->_isLoadingProfile = false;
             this->_profile = std::move(profile.value);
-            _pContext->getSubsystem().getBroadcast().profileUpdated();
+            _profileUpdatedCallback();
             this->refreshProfileIfNeeded();
         })
         .catchInMainThread([this]([[maybe_unused]] std::exception&& e) {
             this->_isLoadingProfile = false;
             this->_profile = std::nullopt;
-            _pContext->getSubsystem().getBroadcast().profileUpdated();
+            _profileUpdatedCallback();
             this->refreshProfileIfNeeded();
         });
 }
@@ -245,13 +254,13 @@ void CesiumIonSession::refreshAssets() {
         .thenInMainThread([this](Response<Assets>&& assets) {
             this->_isLoadingAssets = false;
             this->_assets = std::move(assets.value);
-            _pContext->getSubsystem().getBroadcast().assetsUpdated();
+            _assetsUpdatedCallback();
             this->refreshAssetsIfNeeded();
         })
         .catchInMainThread([this]([[maybe_unused]] std::exception&& e) {
             this->_isLoadingAssets = false;
             this->_assets = std::nullopt;
-            _pContext->getSubsystem().getBroadcast().assetsUpdated();
+            _assetsUpdatedCallback();
             this->refreshAssetsIfNeeded();
         });
 }
@@ -268,13 +277,13 @@ void CesiumIonSession::refreshTokens() {
         .thenInMainThread([this](Response<TokenList>&& tokens) {
             this->_isLoadingTokens = false;
             this->_tokens = tokens.value ? std::make_optional(std::move(tokens.value.value().items)) : std::nullopt;
-            _pContext->getSubsystem().getBroadcast().tokensUpdated();
+            _tokensUpdatedCallback();
             this->refreshTokensIfNeeded();
         })
         .catchInMainThread([this]([[maybe_unused]] std::exception&& e) {
             this->_isLoadingTokens = false;
             this->_tokens = std::nullopt;
-            _pContext->getSubsystem().getBroadcast().tokensUpdated();
+            _tokensUpdatedCallback();
             this->refreshTokensIfNeeded();
         });
 }

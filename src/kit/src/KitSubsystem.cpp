@@ -10,6 +10,7 @@
 #include "cesium/omniverse/FabricUtil.h"
 #include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ILogger.h"
+#include "cesium/omniverse/KitIonServerManager.h"
 #include "cesium/omniverse/KitLogger.h"
 #include "cesium/omniverse/KitSettings.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
@@ -45,13 +46,14 @@ void forEachFabricMaterial(
 }
 } // namespace
 
-KitSubsystem::KitSubsystem(Context* pContext, const std::filesystem::path& cesiumMdlPath)
+KitSubsystem::KitSubsystem(Context* pContext, UsdManager* pUsdManager, const std::filesystem::path& cesiumMdlPath)
     : _cesiumMdlPathToken(
           omni::fabric::Token::createImmortal(cesiumMdlPath.lexically_normal().generic_string().c_str()))
     , _pFabricResourceManager(std::make_unique<FabricResourceManager>(pContext, this))
     , _pLogger(std::make_shared<KitLogger>())
     , _pSettings(std::make_unique<KitSettings>())
-    , _pBroadcast(std::make_unique<KitBroadcast>()) {}
+    , _pKitBroadcast(std::make_unique<KitBroadcast>())
+    , _pKitIonServerManager(std::make_unique<KitIonServerManager>(pContext, pUsdManager, this)) {}
 
 void KitSubsystem::clear() {
     _pFabricResourceManager->clear();
@@ -155,12 +157,8 @@ std::shared_ptr<ILogger> KitSubsystem::getLogger() const {
     return _pLogger;
 }
 
-const ISettings& KitSubsystem::getSettings() const {
-    return *_pSettings;
-}
-
-const IBroadcast& KitSubsystem::getBroadcast() const {
-    return *_pBroadcast;
+CesiumIonSessionManager& KitSubsystem::getSessionManager() const {
+    return _pKitIonServerManager->getSessionManager();
 }
 
 const omni::fabric::Token& KitSubsystem::getCesiumMdlPathToken() const {
@@ -177,6 +175,14 @@ FabricResourceManager& KitSubsystem::getFabricResourceManager() {
 
 omni::fabric::StageReaderWriter& KitSubsystem::getFabricStage() const {
     return *_pFabricStage.get();
+}
+
+const KitIonServerManager& KitSubsystem::getKitIonServerManager() const {
+    return *_pKitIonServerManager.get();
+}
+
+KitIonServerManager& KitSubsystem::getKitIonServerManager() {
+    return *_pKitIonServerManager.get();
 }
 
 } // namespace cesium::omniverse

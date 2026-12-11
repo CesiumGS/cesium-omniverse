@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cesium/omniverse/OmniIonServer.h"
+#include "cesium/omniverse/ISettings.h"
 
 #include <CesiumAsync/AsyncSystem.h>
 #include <CesiumAsync/SharedFuture.h>
@@ -20,12 +20,18 @@ namespace cesium::omniverse {
 class CesiumIonSession {
   public:
     CesiumIonSession(
-        Context* pContext,
         const CesiumAsync::AsyncSystem& asyncSystem,
-        std::shared_ptr<CesiumAsync::IAssetAccessor> pAssetAccessor,
-        std::string ionServerUrl,
-        std::string ionApiUrl,
-        int64_t ionApplicationId);
+        const std::shared_ptr<CesiumAsync::IAssetAccessor>& pAssetAccessor,
+        const std::string& ionServerUrl,
+        const std::string& ionApiUrl,
+        int64_t ionApplicationId,
+        const std::function<std::vector<AccessToken>()>& getAccessTokensCallback,
+        const std::function<void(const AccessToken&)>& setAccessTokenCallback,
+        const std::function<void(const std::string&)>& removeAccessTokenCallback,
+        const std::function<void(void)>& connectionUpdatedCallback,
+        const std::function<void(void)>& profileUpdatedCallback,
+        const std::function<void(void)>& assetsUpdatedCallback,
+        const std::function<void(void)>& tokensUpdatedCallback);
     ~CesiumIonSession() = default;
     CesiumIonSession(const CesiumIonSession&) = delete;
     CesiumIonSession& operator=(const CesiumIonSession&) = delete;
@@ -123,7 +129,6 @@ class CesiumIonSession {
     CesiumAsync::Future<bool> ensureAppDataLoaded();
 
   private:
-    Context* _pContext;
     CesiumAsync::AsyncSystem _asyncSystem;
     std::shared_ptr<CesiumAsync::IAssetAccessor> _pAssetAccessor;
 
@@ -149,6 +154,14 @@ class CesiumIonSession {
     std::string _ionServerUrl;
     std::string _ionApiUrl;
     int64_t _ionApplicationId;
+
+    std::function<std::vector<AccessToken>()> _getAccessTokensCallback;
+    std::function<void(const AccessToken& accessToken)> _setAccessTokenCallback;
+    std::function<void(const std::string&)> _removeAccessTokenCallback;
+    std::function<void(void)> _connectionUpdatedCallback;
+    std::function<void(void)> _profileUpdatedCallback;
+    std::function<void(void)> _assetsUpdatedCallback;
+    std::function<void(void)> _tokensUpdatedCallback;
 };
 
 } // namespace cesium::omniverse

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <CesiumGeospatial/CartographicPolygon.h>
 #include <glm/fwd.hpp>
 
 #ifdef CESIUM_OMNI_MSVC
@@ -15,15 +16,16 @@
 
 namespace CesiumGeospatial {
 class Cartographic;
-}
+class Ellipsoid;
+} // namespace CesiumGeospatial
 
 namespace cesium::omniverse {
 
-class Context;
+class UsdManager;
 
 class OmniCartographicPolygon {
   public:
-    OmniCartographicPolygon(Context* pContext, const pxr::SdfPath& path);
+    OmniCartographicPolygon(UsdManager* pUsdManager, const pxr::SdfPath& path);
     ~OmniCartographicPolygon() = default;
     OmniCartographicPolygon(const OmniCartographicPolygon&) = delete;
     OmniCartographicPolygon& operator=(const OmniCartographicPolygon&) = delete;
@@ -31,10 +33,11 @@ class OmniCartographicPolygon {
     OmniCartographicPolygon& operator=(OmniCartographicPolygon&&) noexcept = default;
 
     [[nodiscard]] const pxr::SdfPath& getPath() const;
-    [[nodiscard]] std::vector<CesiumGeospatial::Cartographic> getCartographics() const;
+    [[nodiscard]] CesiumGeospatial::CartographicPolygon getCartographicPolygon() const;
+    [[nodiscard]] const CesiumGeospatial::Ellipsoid& getEllipsoid() const;
 
   private:
-    Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
 };
 } // namespace cesium::omniverse

@@ -2,7 +2,6 @@
 
 #include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CertificateAuthorityPaths.h"
-#include "cesium/omniverse/CesiumIonServerManager.h"
 #include "cesium/omniverse/CesiumIonSessionManager.h"
 #include "cesium/omniverse/DebugSettings.h"
 #include "cesium/omniverse/FilesystemUtil.h"
@@ -109,7 +108,7 @@ Context::Context(std::unique_ptr<ISubsystem>&& pSubsystem, const std::filesystem
     , _pCreditSystem(std::make_shared<CesiumUtility::CreditSystem>())
     , _pAssetRegistry(std::make_unique<AssetRegistry>(this))
     , _pCesiumIonSessionManager(std::make_unique<CesiumIonSessionManager>(this))
-    , _pCesiumIonServerManager(std::make_unique<CesiumIonServerManager>(this))
+    , _pKitIonServerManager(std::make_unique<KitIonServerManager>(this))
     , _pUsdNotificationHandler(std::make_unique<UsdNotificationHandler>(this))
     , _contextId(static_cast<int64_t>(getSecondsSinceEpoch())) {
     if (_pCacheDatabase) {
@@ -180,12 +179,12 @@ CesiumIonSessionManager& Context::getCesiumIonSessionManager() {
     return *_pCesiumIonSessionManager.get();
 }
 
-const CesiumIonServerManager& Context::getCesiumIonServerManager() const {
-    return *_pCesiumIonServerManager.get();
+const KitIonServerManager& Context::getKitIonServerManager() const {
+    return *_pKitIonServerManager.get();
 }
 
-CesiumIonServerManager& Context::getCesiumIonServerManager() {
-    return *_pCesiumIonServerManager.get();
+KitIonServerManager& Context::getKitIonServerManager() {
+    return *_pKitIonServerManager.get();
 }
 
 void Context::clearStage() {
@@ -193,14 +192,14 @@ void Context::clearStage() {
     // resources are released back into the pool. Then clear the pools.
     _pAssetRegistry->clear();
     _pSubsystem->clear();
-    _pUsdNotificationHandler->clear();
+    _pUsdManager->clear();
 }
 
 void Context::reloadStage() {
     clearStage();
 
     // Populate the asset registry from prims already on the stage
-    _pUsdNotificationHandler->onStageLoaded();
+    _pUsdManager->reload();
 
     // Apply debug settings
     auto pData = _pAssetRegistry->getFirstData();
@@ -228,8 +227,8 @@ void Context::clearAccessorCache() {
 void Context::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     _pAsyncSystem->dispatchMainThreadTasks();
     _pUsdNotificationHandler->onUpdateFrame();
-    _pAssetRegistry->onUpdateFrame(viewports, waitForLoadingTiles);
-    _pCesiumIonServerManager->onUpdateFrame();
+    // TODO: will eventually need to update assets without a usdNotificationHandler being present
+    _pUsdManager->onUpdateFrame();
 }
 
 void Context::onUsdStageChanged(int64_t usdStageId) {

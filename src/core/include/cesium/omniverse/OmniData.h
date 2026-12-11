@@ -12,11 +12,11 @@
 #endif
 namespace cesium::omniverse {
 
-class Context;
+class UsdManager;
 
 class OmniData {
   public:
-    OmniData(Context* pContext, const pxr::SdfPath& path);
+    OmniData(UsdManager* pUsdManager, const pxr::SdfPath& path);
     ~OmniData() = default;
     OmniData(const OmniData&) = delete;
     OmniData& operator=(const OmniData&) = delete;
@@ -37,7 +37,7 @@ class OmniData {
     [[nodiscard]] bool getDebugDisableGeoreferencing() const;
 
   private:
-    Context* _pContext;
+    UsdManager* _pUsdManager;
     pxr::SdfPath _path;
 };
 } // namespace cesium::omniverse

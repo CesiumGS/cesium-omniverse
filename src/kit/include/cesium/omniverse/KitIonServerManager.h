@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cesium/omniverse/AssetTroubleshootingDetails.h"
+#include "cesium/omniverse/CesiumIonSessionManager.h"
 #include "cesium/omniverse/SetDefaultTokenResult.h"
 #include "cesium/omniverse/TokenTroubleshootingDetails.h"
 
@@ -25,25 +26,29 @@ namespace cesium::omniverse {
 
 class CesiumIonSession;
 class Context;
+class KitSettings;
+class KitBroadcast;
 class OmniIonServer;
+class UsdManager;
 
-class CesiumIonServerManager {
+class KitIonServerManager {
   public:
-    CesiumIonServerManager(Context* pContext);
-    ~CesiumIonServerManager() = default;
-    CesiumIonServerManager(const CesiumIonServerManager&) = delete;
-    CesiumIonServerManager& operator=(const CesiumIonServerManager&) = delete;
-    CesiumIonServerManager(CesiumIonServerManager&&) noexcept = delete;
-    CesiumIonServerManager& operator=(CesiumIonServerManager&&) noexcept = delete;
+    KitIonServerManager(
+        const Context* pContext,
+        UsdManager* pUsdManager,
+        const KitSettings* pKitSettings,
+        const KitBroadcast* pKitBroadcast);
+    ~KitIonServerManager() = default;
+    KitIonServerManager(const KitIonServerManager&) = delete;
+    KitIonServerManager& operator=(const KitIonServerManager&) = delete;
+    KitIonServerManager(KitIonServerManager&&) noexcept = delete;
+    KitIonServerManager& operator=(KitIonServerManager&&) noexcept = delete;
 
-    void onUpdateFrame();
-    void setProjectDefaultToken(const CesiumIonClient::Token& token);
     void connectToIon();
-    [[nodiscard]] OmniIonServer* getCurrentIonServer() const;
     [[nodiscard]] std::shared_ptr<CesiumIonSession> getCurrentIonSession() const;
+    [[nodiscard]] std::shared_ptr<CesiumIonSession> getIonSession(const pxr::SdfPath& ionServerPath) const;
     [[nodiscard]] std::optional<CesiumIonClient::Token> getDefaultToken() const;
     [[nodiscard]] SetDefaultTokenResult getSetDefaultTokenResult() const;
-    [[nodiscard]] bool isDefaultTokenSet() const;
     void createToken(const std::string& name);
     void selectToken(const CesiumIonClient::Token& token);
     void specifyToken(const std::string& token);
@@ -69,13 +74,20 @@ class CesiumIonServerManager {
         TokenTroubleshootingDetails& details);
     void updateAssetTroubleshootingDetails(int64_t assetId, uint64_t eventId, AssetTroubleshootingDetails& details);
 
+    CesiumIonSessionManager& getSessionManager();
+
   private:
-    Context* _pContext;
+    UsdManager* _pUsdManager;
+    const KitSettings* _pKitSettings;
+    const KitBroadcast* _pKitBroadcast;
+
     SetDefaultTokenResult _lastSetTokenResult;
 
     std::optional<AssetTroubleshootingDetails> _assetTroubleshootingDetails;
     std::optional<TokenTroubleshootingDetails> _assetTokenTroubleshootingDetails;
     std::optional<TokenTroubleshootingDetails> _defaultTokenTroubleshootingDetails;
+
+    std::unique_ptr<CesiumIonSessionManager> _pSessionManager;
 };
 
 } // namespace cesium::omniverse

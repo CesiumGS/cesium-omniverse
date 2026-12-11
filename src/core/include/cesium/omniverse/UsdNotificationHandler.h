@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cesium/omniverse/CesiumTileset.h"
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
 #pragma warning(disable : 4244 4305 4100 4201 4127 4251)
@@ -14,6 +15,7 @@
 namespace cesium::omniverse {
 
 class Context;
+class UsdManager;
 
 class UsdNotificationHandler final : public pxr::TfWeakBase {
   public:
@@ -78,6 +80,10 @@ class UsdNotificationHandler final : public pxr::TfWeakBase {
     ChangedPrimType getTypeFromAssetRegistry(const pxr::SdfPath& path) const;
 
     Context* _pContext;
+    UsdManager* _pUsdManager;
+    TilesetInvalidTokenCallback _tilesetInvalidTokenCallback;
+    RasterOverlayInvalidTokenCallback _rasterOverlayInvalidTokenCallback;
+
     pxr::TfNotice::Key _noticeListenerKey;
     std::vector<ChangedPrim> _changedPrims;
 };

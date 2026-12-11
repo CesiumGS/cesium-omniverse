@@ -18,8 +18,8 @@
 
 namespace cesium::omniverse {
 
-OmniEllipsoid::OmniEllipsoid(Context* pContext, const pxr::SdfPath& path)
-    : _pContext(pContext)
+OmniEllipsoid::OmniEllipsoid(UsdManager* pUsdManager, const pxr::SdfPath& path)
+    : _pUsdManager(pUsdManager)
     , _path(path) {}
 
 const pxr::SdfPath& OmniEllipsoid::getPath() const {
@@ -27,7 +27,7 @@ const pxr::SdfPath& OmniEllipsoid::getPath() const {
 }
 
 CesiumGeospatial::Ellipsoid OmniEllipsoid::getEllipsoid() const {
-    const auto cesiumEllipsoid = UsdUtil::getCesiumEllipsoid(_pContext->getUsdStage(), _path);
+    const auto cesiumEllipsoid = UsdUtil::getCesiumEllipsoid(pUsdManager->getUsdStage(), _path);
 
     glm::dvec3 radii(0.0);
 

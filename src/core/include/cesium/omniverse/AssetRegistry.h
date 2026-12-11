@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Cesium3DTilesSelection/ViewState.h>
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
 #pragma warning(disable : 4244 4305 4100 4201 4127 4251)
@@ -14,8 +15,13 @@
 #include <span>
 #include <vector>
 
+namespace CesiumIonClient {
+struct Token;
+}
+
 namespace cesium::omniverse {
 
+class CesiumTileset;
 class Context;
 class OmniCartographicPolygon;
 class OmniData;
@@ -30,6 +36,7 @@ class OmniTileset;
 class OmniWebMapServiceRasterOverlay;
 class OmniTileMapServiceRasterOverlay;
 class OmniWebMapTileServiceRasterOverlay;
+class UsdManager;
 struct Viewport;
 
 enum AssetType {
@@ -115,6 +122,10 @@ class AssetRegistry {
     [[nodiscard]] OmniIonServer* getIonServer(const pxr::SdfPath& path) const;
     [[nodiscard]] const std::vector<std::unique_ptr<OmniIonServer>>& getIonServers() const;
     [[nodiscard]] OmniIonServer* getFirstIonServer() const;
+    [[nodiscard]] OmniIonServer* getCurrentIonServer() const;
+    [[nodiscard]] std::optional<CesiumIonClient::Token> getDefaultToken() const;
+    void setDefaultToken(const CesiumIonClient::Token& token);
+    [[nodiscard]] bool isDefaultTokenSet() const;
 
     OmniCartographicPolygon& addCartographicPolygon(const pxr::SdfPath& path);
     void removeCartographicPolygon(const pxr::SdfPath& path);
@@ -128,6 +139,8 @@ class AssetRegistry {
 
   private:
     Context* _pContext;
+    UsdManager* _pUsdManager;
+
     std::vector<std::unique_ptr<OmniData>> _datas;
     std::vector<std::unique_ptr<OmniEllipsoid>> _ellipsoids;
     std::vector<std::unique_ptr<OmniTileset>> _tilesets;
@@ -140,8 +153,6 @@ class AssetRegistry {
     std::vector<std::unique_ptr<OmniGlobeAnchor>> _globeAnchors;
     std::vector<std::unique_ptr<OmniIonServer>> _ionServers;
     std::vector<std::unique_ptr<OmniCartographicPolygon>> _cartographicPolygons;
-
-    int64_t _tilesetId{0};
 };
 
 } // namespace cesium::omniverse
