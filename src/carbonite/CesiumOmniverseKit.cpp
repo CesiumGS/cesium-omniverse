@@ -80,7 +80,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     void onUsdStageChanged(long stageId) noexcept override {
-        _pContext->onUsdStageChanged(stageId);
+        _pUsdManager->onUsdStageChanged(stageId);
     }
 
     void connectToIon() noexcept override {

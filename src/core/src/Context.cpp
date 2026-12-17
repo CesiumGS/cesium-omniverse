@@ -223,12 +223,6 @@ void Context::onUpdateFrame(const std::span<const Viewport>& viewports, bool wai
     }
 }
 
-void Context::onUsdStageChanged(int64_t usdStageId) {
-    if (_pUsdManager) {
-        _pUsdManager->onUsdStageChanged(usdStageId);
-    }
-}
-
 RenderStatistics Context::getRenderStatistics() const {
     RenderStatistics renderStatistics;
 

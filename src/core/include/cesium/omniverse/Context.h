@@ -68,7 +68,6 @@ class Context {
     void clearAccessorCache();
 
     void onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles);
-    void onUsdStageChanged(int64_t usdStageId);
 
     [[nodiscard]] RenderStatistics getRenderStatistics() const;
 

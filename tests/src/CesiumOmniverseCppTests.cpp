@@ -66,7 +66,7 @@ class CesiumOmniverseCppTestsPlugin final : public ICesiumOmniverseCppTestsInter
 
         _pContext->getLogger()->info("Setting up Cesium Omniverse Tests with stage id: {}", stage_id);
 
-        _pContext->onUsdStageChanged(stage_id);
+        _pContext->getUsdManager()->onUsdStageChanged(stage_id);
 
         auto rootPath = cesium::omniverse::UsdUtil::getRootPath(_pContext->getUsdManager()->getUsdStage());
 
