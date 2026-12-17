@@ -83,6 +83,7 @@ set(LINT_SOURCE_DIRECTORIES
     "${PROJECT_SOURCE_DIR}/src/core"
     "${PROJECT_SOURCE_DIR}/src/kit"
     "${PROJECT_SOURCE_DIR}/src/carbonite"
+    "${PROJECT_SOURCE_DIR}/src/ovstage"
     "${PROJECT_SOURCE_DIR}/tests")
 
 # Source directories for coverage
@@ -526,6 +527,25 @@ install(
             EXCLUDE_FROM_ALL)
 
 install(
+    TARGETS CesiumOmniverseOvstage
+            RUNTIME_DEPENDENCIES
+            DIRECTORIES
+            ${INSTALL_SEARCH_PATHS}
+            PRE_EXCLUDE_REGEXES
+            ${INSTALL_PRE_EXCLUDE_REGEXES}
+            POST_EXCLUDE_REGEXES
+            ${INSTALL_POST_EXCLUDE_REGEXES}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT ovstage
+            EXCLUDE_FROM_ALL
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT ovstage
+            EXCLUDE_FROM_ALL
+    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT ovstage
+            EXCLUDE_FROM_ALL)
+
+install(
     TARGETS CesiumOmniversePythonBindings
     ARCHIVE DESTINATION ${KIT_EXTENSION_BINDINGS_PATH} COMPONENT kit-ext
     LIBRARY DESTINATION ${KIT_EXTENSION_BINDINGS_PATH} COMPONENT kit-ext
@@ -630,6 +650,18 @@ install(
     FILES "${PROJECT_SOURCE_DIR}/include/cesium/omniverse/CesiumOmniverseKit.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cesium/omniverse"
     COMPONENT kit-lib
+    EXCLUDE_FROM_ALL)
+
+install(
+    FILES "${PROJECT_SOURCE_DIR}/include/cesium/omniverse/CesiumOmniverseOvstage.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cesium/omniverse"
+    COMPONENT ovstage
+    EXCLUDE_FROM_ALL)
+
+install(
+    FILES "${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/mdl/cesium.mdl"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}"
+    COMPONENT ovstage
     EXCLUDE_FROM_ALL)
 
 install(
