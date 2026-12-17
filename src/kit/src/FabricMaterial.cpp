@@ -18,6 +18,7 @@
 #include "cesium/omniverse/PropertyDescriptor.h"
 #include "cesium/omniverse/RasterOverlaysInfo.h"
 #include "cesium/omniverse/TextureInfo.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumGltf/MeshPrimitive.h>
@@ -516,7 +517,7 @@ FabricMaterial::FabricMaterial(
     , _defaultTransparentTextureAssetPathToken(defaultTransparentTextureAssetPathToken)
     , _debugRandomColors(debugRandomColors)
     , _poolId(poolId)
-    , _stageId(pContext->getUsdStageId())
+    , _fabricStageId(_pSubsystem->getFabricStageId())
     , _usesDefaultMaterial(!materialDescriptor.hasTilesetMaterial()) {
 
     if (stageDestroyed()) {
@@ -1941,7 +1942,7 @@ bool FabricMaterial::stageDestroyed() {
     // Tile render resources may be processed asynchronously even after the tileset and stage have been destroyed.
     // Add this check to all public member functions, including constructors and destructors, to prevent them from
     // modifying the stage.
-    return _stageId != _pContext->getUsdStageId();
+    return _fabricStageId != _pSubsystem->getFabricStageId();
 }
 
 } // namespace cesium::omniverse

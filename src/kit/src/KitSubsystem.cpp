@@ -8,8 +8,9 @@
 #include "cesium/omniverse/FabricRenderResources.h"
 #include "cesium/omniverse/FabricResourceManager.h"
 #include "cesium/omniverse/FabricUtil.h"
-#include "cesium/omniverse/IBroadcast.h"
 #include "cesium/omniverse/ILogger.h"
+#include "cesium/omniverse/KitBroadcast.h"
+#include "cesium/omniverse/KitIonServerManager.h"
 #include "cesium/omniverse/KitLogger.h"
 #include "cesium/omniverse/KitSettings.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
@@ -45,13 +46,15 @@ void forEachFabricMaterial(
 }
 } // namespace
 
-KitSubsystem::KitSubsystem(Context* pContext, const std::filesystem::path& cesiumMdlPath)
-    : _cesiumMdlPathToken(
+KitSubsystem::KitSubsystem(Context* pContext, UsdManager* pUsdManager, const std::filesystem::path& cesiumMdlPath)
+    : _pContext(pContext)
+    , _cesiumMdlPathToken(
           omni::fabric::Token::createImmortal(cesiumMdlPath.lexically_normal().generic_string().c_str()))
     , _pFabricResourceManager(std::make_unique<FabricResourceManager>(pContext, this))
-    , _pLogger(std::make_shared<KitLogger>())
-    , _pSettings(std::make_unique<KitSettings>())
-    , _pBroadcast(std::make_unique<KitBroadcast>()) {}
+    , _pKitLogger(std::make_shared<KitLogger>())
+    , _pKitSettings(std::make_unique<KitSettings>())
+    , _pKitBroadcast(std::make_unique<KitBroadcast>())
+    , _pKitIonServerManager(std::make_unique<KitIonServerManager>(pContext, pUsdManager, _pKitBroadcast.get())) {}
 
 void KitSubsystem::clear() {
     _pFabricResourceManager->clear();
@@ -71,15 +74,21 @@ void KitSubsystem::applyDebugSettings(const DebugSettings& debugSettings) {
 
 void KitSubsystem::releaseStage() {
     _pFabricStage = nullptr;
+    _fabricStageId = 0;
 }
 
 void KitSubsystem::acquireStage(int64_t usdStageId) {
     const auto iFabricStage = carb::getCachedInterface<omni::fabric::IStageReaderWriter>();
     const auto fabricStageId = iFabricStage->get(omni::fabric::UsdStageId(static_cast<uint64_t>(usdStageId)));
     _pFabricStage = std::make_unique<omni::fabric::StageReaderWriter>(fabricStageId);
+    _fabricStageId = _pFabricStage->getId().id;
 }
 
 SubsystemStatistics KitSubsystem::getStatistics() const {
+    if (!_pFabricStage) {
+        return {};
+    }
+
     return FabricUtil::getStatistics(getFabricStage());
 }
 
@@ -92,8 +101,8 @@ std::string KitSubsystem::printStage() const {
 }
 
 std::shared_ptr<SubsystemPrepareRendererResources>
-KitSubsystem::createPrepareRendererResources(Context* pContext, OmniTileset* pTileset) {
-    return std::make_shared<FabricPrepareRenderResources>(pContext, this, pTileset);
+KitSubsystem::createPrepareRendererResources(CesiumTileset* pTileset) {
+    return std::make_shared<FabricPrepareRenderResources>(_pContext, this, pTileset);
 }
 
 bool KitSubsystem::materialHasCesiumNodes(const pxr::SdfPath& materialPath) const {
@@ -152,15 +161,58 @@ void KitSubsystem::setContentVisiblity(void* pRenderResources, bool visible) con
 }
 
 std::shared_ptr<ILogger> KitSubsystem::getLogger() const {
-    return _pLogger;
+    return _pKitLogger;
 }
 
-const ISettings& KitSubsystem::getSettings() const {
-    return *_pSettings;
+uint64_t KitSubsystem::getMaxCacheItems() const {
+    return _pKitSettings->getMaxCacheItems();
 }
 
-const IBroadcast& KitSubsystem::getBroadcast() const {
-    return *_pBroadcast;
+void KitSubsystem::tilesetInvalidToken(
+    const pxr::SdfPath& path,
+    int64_t ionAssetId,
+    const std::string& name,
+    const std::string& errorMessage) const {
+    _pKitBroadcast->showTroubleshooter(path, ionAssetId, name, 0, "", errorMessage);
+}
+
+void KitSubsystem::rasterOverlayInvalidToken(
+    int64_t ionAssetId,
+    const std::string& name,
+    const std::string& errorMessage) const {
+    _pKitBroadcast->showTroubleshooter({}, 0, "", ionAssetId, name, errorMessage);
+}
+
+void KitSubsystem::tilesetLoaded(const pxr::SdfPath& path) const {
+    _pKitBroadcast->tilesetLoaded(path);
+}
+
+std::vector<AccessToken> KitSubsystem::getAccessTokens() const {
+    return _pKitSettings->getAccessTokens();
+}
+
+void KitSubsystem::setAccessToken(const AccessToken& accessToken) const {
+    _pKitSettings->setAccessToken(accessToken);
+}
+
+void KitSubsystem::removeAccessToken(const std::string& ionApiUrl) const {
+    _pKitSettings->removeAccessToken(ionApiUrl);
+}
+
+void KitSubsystem::connectionUpdated() const {
+    _pKitBroadcast->connectionUpdated();
+}
+
+void KitSubsystem::profileUpdated() const {
+    _pKitBroadcast->profileUpdated();
+}
+
+void KitSubsystem::assetsUpdated() const {
+    _pKitBroadcast->assetsUpdated();
+}
+
+void KitSubsystem::tokensUpdated() const {
+    _pKitBroadcast->tokensUpdated();
 }
 
 const omni::fabric::Token& KitSubsystem::getCesiumMdlPathToken() const {
@@ -168,15 +220,27 @@ const omni::fabric::Token& KitSubsystem::getCesiumMdlPathToken() const {
 }
 
 const FabricResourceManager& KitSubsystem::getFabricResourceManager() const {
-    return *_pFabricResourceManager.get();
+    return *_pFabricResourceManager;
 }
 
 FabricResourceManager& KitSubsystem::getFabricResourceManager() {
-    return *_pFabricResourceManager.get();
+    return *_pFabricResourceManager;
 }
 
 omni::fabric::StageReaderWriter& KitSubsystem::getFabricStage() const {
-    return *_pFabricStage.get();
+    return *_pFabricStage;
+}
+
+uint64_t KitSubsystem::getFabricStageId() const {
+    return _fabricStageId;
+}
+
+const KitIonServerManager& KitSubsystem::getKitIonServerManager() const {
+    return *_pKitIonServerManager;
+}
+
+KitIonServerManager& KitSubsystem::getKitIonServerManager() {
+    return *_pKitIonServerManager;
 }
 
 } // namespace cesium::omniverse

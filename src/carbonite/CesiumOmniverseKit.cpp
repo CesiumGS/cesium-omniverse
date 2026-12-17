@@ -2,18 +2,22 @@
 
 #include "cesium/omniverse/CesiumOmniverseKit.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
-#include "cesium/omniverse/CesiumIonServerManager.h"
+#include "cesium/omniverse/CesiumAssetRegistry.h"
 #include "cesium/omniverse/CesiumIonSession.h"
+#include "cesium/omniverse/CesiumIonSessionManager.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/FabricResourceManager.h"
 #include "cesium/omniverse/FabricUtil.h"
 #include "cesium/omniverse/ISubsystem.h"
+#include "cesium/omniverse/KitBroadcast.h"
+#include "cesium/omniverse/KitIonServerManager.h"
 #include "cesium/omniverse/KitSubsystem.h"
 #include "cesium/omniverse/KitUtil.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniIonServer.h"
-#include "cesium/omniverse/OmniTileset.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdIonServer.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 #include "cesium/omniverse/Viewport.h"
 
@@ -34,23 +38,32 @@ namespace cesium::omniverse {
 class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
   protected:
     void onStartup(const char* cesiumExtensionLocation) noexcept override {
+#if CESIUM_TRACING_ENABLED
+        const auto timeNow = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now());
+        const auto timeSinceEpoch = timeNow.time_since_epoch().count();
+        const auto path =
+            std::filesystem::path(cesiumExtensionLocation) / fmt::format("cesium-trace-{}.json", timeSinceEpoch);
+        CESIUM_TRACE_INIT(path.string());
+#endif
+
         std::filesystem::path cesiumMdlPath = std::filesystem::path(cesiumExtensionLocation) / "mdl" / "cesium.mdl";
         std::filesystem::path cesiumCacheDirectory = KitUtil::getCesiumCacheDirectory();
 
-        // Use placement new so that a KitSubsystem can be created with a
-        // Context before being passed to the Context constructor
-        void* contextMemory = operator new(sizeof(Context));
+        _pContext = std::make_unique<Context>(
+            [](Context* context) { return std::make_unique<UsdManager>(context); },
+            [&cesiumMdlPath](Context* context) {
+                return std::make_unique<KitSubsystem>(context, context->getUsdManager(), cesiumMdlPath);
+            },
+            cesiumCacheDirectory);
 
-        std::unique_ptr<KitSubsystem> pSubsystem =
-            std::make_unique<KitSubsystem>(static_cast<Context*>(contextMemory), cesiumMdlPath);
-
-        auto* pContext = new (contextMemory) Context(std::move(pSubsystem), cesiumCacheDirectory);
-
-        _pContext = std::unique_ptr<Context>(pContext);
+        _pKitSubsystem = &static_cast<KitSubsystem&>(_pContext->getSubsystem());
+        _pUsdManager = _pContext->getUsdManager();
     }
 
     void onShutdown() noexcept override {
         _pContext = nullptr;
+        _pKitSubsystem = nullptr;
+        _pUsdManager = nullptr;
     }
 
     void reloadTileset(const char* tilesetPath) noexcept override {
@@ -71,15 +84,15 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     void connectToIon() noexcept override {
-        _pContext->getCesiumIonServerManager().connectToIon();
+        _pKitSubsystem->getKitIonServerManager().connectToIon();
     }
 
     std::optional<std::shared_ptr<CesiumIonSession>> getSession() noexcept override {
-        return _pContext->getCesiumIonServerManager().getCurrentIonSession();
+        return _pKitSubsystem->getKitIonServerManager().getCurrentIonSession();
     }
 
     std::string getServerPath() noexcept override {
-        const auto pIonServer = _pContext->getCesiumIonServerManager().getCurrentIonServer();
+        const auto pIonServer = _pUsdManager->getAssetRegistry().getCurrentIonServer();
 
         if (!pIonServer) {
             return "";
@@ -89,20 +102,23 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     std::vector<std::shared_ptr<CesiumIonSession>> getSessions() noexcept override {
-        const auto& ionServers = _pContext->getAssetRegistry().getIonServers();
+        const auto& ionServers = _pUsdManager->getAssetRegistry().getIonServers();
 
         std::vector<std::shared_ptr<CesiumIonSession>> result;
         result.reserve(ionServers.size());
 
         for (const auto& pIonServer : ionServers) {
-            result.push_back(pIonServer->getSession());
+            result.push_back(_pContext->getCesiumIonSessionManager().getOrCreateSession(
+                pIonServer->getIonServerUrl(),
+                pIonServer->getIonServerApiUrl(),
+                pIonServer->getIonServerApplicationId()));
         }
 
         return result;
     }
 
     std::vector<std::string> getServerPaths() noexcept override {
-        const auto& ionServers = _pContext->getAssetRegistry().getIonServers();
+        const auto& ionServers = _pUsdManager->getAssetRegistry().getIonServers();
 
         std::vector<std::string> result;
         result.reserve(ionServers.size());
@@ -115,36 +131,36 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     SetDefaultTokenResult getSetDefaultTokenResult() noexcept override {
-        return _pContext->getCesiumIonServerManager().getSetDefaultTokenResult();
+        return _pKitSubsystem->getKitIonServerManager().getSetDefaultTokenResult();
     }
 
     bool isDefaultTokenSet() noexcept override {
-        return _pContext->getCesiumIonServerManager().isDefaultTokenSet();
+        return _pUsdManager->getAssetRegistry().isDefaultTokenSet();
     }
 
     void createToken(const char* name) noexcept override {
-        _pContext->getCesiumIonServerManager().createToken(name);
+        _pKitSubsystem->getKitIonServerManager().createToken(name);
     }
 
     void selectToken(const char* id, const char* token) noexcept override {
         CesiumIonClient::Token t{id, "", token};
-        _pContext->getCesiumIonServerManager().selectToken(t);
+        _pKitSubsystem->getKitIonServerManager().selectToken(t);
     }
 
     void specifyToken(const char* token) noexcept override {
-        _pContext->getCesiumIonServerManager().specifyToken(token);
+        _pKitSubsystem->getKitIonServerManager().specifyToken(token);
     }
 
     std::optional<AssetTroubleshootingDetails> getAssetTroubleshootingDetails() noexcept override {
-        return _pContext->getCesiumIonServerManager().getAssetTroubleshootingDetails();
+        return _pKitSubsystem->getKitIonServerManager().getAssetTroubleshootingDetails();
     }
 
     std::optional<TokenTroubleshootingDetails> getAssetTokenTroubleshootingDetails() noexcept override {
-        return _pContext->getCesiumIonServerManager().getAssetTokenTroubleshootingDetails();
+        return _pKitSubsystem->getKitIonServerManager().getAssetTokenTroubleshootingDetails();
     }
 
     std::optional<TokenTroubleshootingDetails> getDefaultTokenTroubleshootingDetails() noexcept override {
-        return _pContext->getCesiumIonServerManager().getDefaultTokenTroubleshootingDetails();
+        return _pKitSubsystem->getKitIonServerManager().getDefaultTokenTroubleshootingDetails();
     }
 
     void updateTroubleshootingDetails(
@@ -152,7 +168,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
         int64_t tilesetIonAssetId,
         uint64_t tokenEventId,
         uint64_t assetEventId) noexcept override {
-        return _pContext->getCesiumIonServerManager().updateTroubleshootingDetails(
+        return _pKitSubsystem->getKitIonServerManager().updateTroubleshootingDetails(
             pxr::SdfPath(tilesetPath), tilesetIonAssetId, tokenEventId, assetEventId);
     }
 
@@ -162,7 +178,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
         int64_t rasterOverlayIonAssetId,
         uint64_t tokenEventId,
         uint64_t assetEventId) noexcept override {
-        return _pContext->getCesiumIonServerManager().updateTroubleshootingDetails(
+        return _pKitSubsystem->getKitIonServerManager().updateTroubleshootingDetails(
             pxr::SdfPath(tilesetPath), tilesetIonAssetId, rasterOverlayIonAssetId, tokenEventId, assetEventId);
     }
 
@@ -207,6 +223,8 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
 
   private:
     std::unique_ptr<Context> _pContext;
+    KitSubsystem* _pKitSubsystem;
+    UsdManager* _pUsdManager;
 };
 } // namespace cesium::omniverse
 

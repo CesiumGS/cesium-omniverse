@@ -13,9 +13,12 @@
 #include <cesium/omniverse/Context.h>
 #include <cesium/omniverse/FabricResourceManager.h>
 #include <cesium/omniverse/ILogger.h>
+#include <cesium/omniverse/KitBroadcast.h>
+#include <cesium/omniverse/KitIonServerManager.h>
 #include <cesium/omniverse/KitSettings.h>
 #include <cesium/omniverse/KitSubsystem.h>
 #include <cesium/omniverse/KitUtil.h>
+#include <cesium/omniverse/UsdManager.h>
 #include <cesium/omniverse/UsdUtil.h>
 #include <doctest/doctest.h>
 #include <omni/fabric/IFabric.h>
@@ -44,16 +47,12 @@ class CesiumOmniverseCppTestsPlugin final : public ICesiumOmniverseCppTestsInter
         std::filesystem::path cesiumMdlPath = std::filesystem::path(cesiumExtensionLocation) / "mdl" / "cesium.mdl";
         std::filesystem::path cesiumCacheDirectory = KitUtil::getCesiumCacheDirectory();
 
-        // Use placement new so that a KitSubsystem can be created with a
-        // Context before being passed to the Context constructor
-        void* contextMemory = operator new(sizeof(Context));
-
-        std::unique_ptr<KitSubsystem> pSubsystem =
-            std::make_unique<KitSubsystem>(static_cast<Context*>(contextMemory), cesiumMdlPath);
-
-        auto* pContext = new (contextMemory) Context(std::move(pSubsystem), cesiumCacheDirectory);
-
-        _pContext = std::unique_ptr<Context>(pContext);
+        _pContext = std::make_unique<Context>(
+            [](Context* context) { return std::make_unique<UsdManager>(context); },
+            [&cesiumMdlPath](Context* context) {
+                return std::make_unique<KitSubsystem>(context, context->getUsdManager(), cesiumMdlPath);
+            },
+            cesiumCacheDirectory);
     }
 
     void onShutdown() noexcept override {
@@ -69,7 +68,7 @@ class CesiumOmniverseCppTestsPlugin final : public ICesiumOmniverseCppTestsInter
 
         _pContext->onUsdStageChanged(stage_id);
 
-        auto rootPath = cesium::omniverse::UsdUtil::getRootPath(_pContext->getUsdStage());
+        auto rootPath = cesium::omniverse::UsdUtil::getRootPath(_pContext->getUsdManager()->getUsdStage());
 
         setUpUsdUtilTests(_pContext.get(), rootPath);
         setUpTilesetTests(_pContext.get(), rootPath);
@@ -101,7 +100,7 @@ class CesiumOmniverseCppTestsPlugin final : public ICesiumOmniverseCppTestsInter
 
     void cleanUpAfterTests() noexcept {
         // delete any test related prims here
-        auto pUsdStage = _pContext->getUsdStage();
+        auto pUsdStage = _pContext->getUsdManager()->getUsdStage();
         cleanUpUsdUtilTests(pUsdStage);
         cleanUpTilesetTests(pUsdStage);
     }

@@ -1,6 +1,8 @@
 #include "cesium/omniverse/FabricPrepareRenderResources.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/CesiumAssetRegistry.h"
+#include "cesium/omniverse/CesiumRasterOverlay.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/FabricDataTypeUtil.h"
@@ -16,11 +18,11 @@
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/KitSubsystem.h"
 #include "cesium/omniverse/MetadataUtil.h"
-#include "cesium/omniverse/OmniRasterOverlay.h"
-#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/RasterOverlaysInfo.h"
 #include "cesium/omniverse/SubsystemPrepareRendererResources.h"
 #include "cesium/omniverse/TextureData.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdRasterOverlay.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #ifdef CESIUM_OMNI_MSVC
@@ -99,13 +101,13 @@ std::vector<FabricMesh> acquireFabricMeshes(
     const CesiumGltf::Model& model,
     const std::vector<LoadingMesh>& loadingMeshes,
     const RasterOverlaysInfo& rasterOverlaysInfo,
-    const OmniTileset& tileset) {
+    const CesiumTileset& tileset) {
     CESIUM_TRACE("FabricPrepareRenderResources::acquireFabricMeshes");
     std::vector<FabricMesh> fabricMeshes;
     fabricMeshes.reserve(loadingMeshes.size());
 
     auto& fabricResourceManager = subsystem.getFabricResourceManager();
-    const auto tilesetMaterialPath = tileset.getMaterialPath();
+    const auto& tilesetMaterialPath = tileset.getMaterialPath();
 
     for (const auto& loadingMesh : loadingMeshes) {
         auto& fabricMesh = fabricMeshes.emplace_back();
@@ -235,19 +237,17 @@ void setFabricTextures(
 }
 
 void setFabricMeshes(
-    const Context& context,
     const CesiumGltf::Model& model,
     const std::vector<LoadingMesh>& loadingMeshes,
     std::vector<FabricMesh>& fabricMeshes,
-    const OmniTileset& tileset) {
+    const CesiumTileset& tileset) {
     CESIUM_TRACE("FabricPrepareRenderResources::setFabricMeshes");
 
     const auto& tilesetMaterialPath = tileset.getMaterialPath();
     const auto displayColor = tileset.getDisplayColor();
     const auto displayOpacity = tileset.getDisplayOpacity();
 
-    const auto ecefToPrimWorldTransform =
-        UsdUtil::computeEcefToPrimWorldTransform(context, tileset.getResolvedGeoreferencePath(), tileset.getPath());
+    const auto& ecefToPrimWorldTransform = tileset.getEcefToPrimWorldTransform();
 
     const auto tilesetId = tileset.getTilesetId();
     const auto smoothNormals = tileset.getSmoothNormals();
@@ -334,7 +334,7 @@ void freeFabricMeshes(KitSubsystem& subsystem, const std::vector<FabricMesh>& fa
 FabricPrepareRenderResources::FabricPrepareRenderResources(
     Context* pContext,
     KitSubsystem* pSubsystem,
-    OmniTileset* pTileset)
+    CesiumTileset* pTileset)
     : SubsystemPrepareRendererResources(pContext, pTileset)
     , _pSubsystem(pSubsystem) {}
 
@@ -364,7 +364,7 @@ FabricPrepareRenderResources::prepareInLoadThread(
 
     if (overlapsRasterOverlay) {
         for (const auto& rasterOverlayPath : _pTileset->getRasterOverlayPaths()) {
-            const auto& pRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+            const auto pRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(rasterOverlayPath);
             const auto overlayRenderMethod =
                 pRasterOverlay ? pRasterOverlay->getOverlayRenderMethod() : OverlayRenderMethod::OVERLAY;
             rasterOverlaysInfo.overlayRenderMethods.push_back(overlayRenderMethod);
@@ -443,7 +443,7 @@ void* FabricPrepareRenderResources::prepareInMainThread(Cesium3DTilesSelection::
     const auto& model = pRenderContent->getModel();
 
     if (tilesetExists()) {
-        setFabricMeshes(*_pContext, model, loadingMeshes, fabricMeshes, *_pTileset);
+        setFabricMeshes(model, loadingMeshes, fabricMeshes, *_pTileset);
     }
 
     return new FabricRenderResources{
@@ -543,13 +543,13 @@ void FabricPrepareRenderResources::attachRasterInMainThread(
     }
 
     const auto rasterOverlayPaths = _pTileset->getRasterOverlayPaths();
-    const auto rasterOverlayIndex = CppUtil::indexOf(_pTileset->getRasterOverlayPaths(), rasterOverlayPath);
+    const auto rasterOverlayIndex = CppUtil::indexOf(rasterOverlayPaths, rasterOverlayPath);
 
     if (rasterOverlayIndex == rasterOverlayPaths.size()) {
         return;
     }
 
-    const auto pRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(rasterOverlayPath);
+    const auto& pRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(rasterOverlayPath);
 
     if (!pRasterOverlay) {
         return;
