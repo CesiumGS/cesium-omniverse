@@ -1,21 +1,18 @@
 #include "cesium/omniverse/Context.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
 #include "cesium/omniverse/CertificateAuthorityPaths.h"
-#include "cesium/omniverse/CesiumIonServerManager.h"
+#include "cesium/omniverse/CesiumAssetRegistry.h"
 #include "cesium/omniverse/CesiumIonSessionManager.h"
-#include "cesium/omniverse/DebugSettings.h"
-#include "cesium/omniverse/FilesystemUtil.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/ILogger.h"
-#include "cesium/omniverse/ISettings.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/OmniData.h"
-#include "cesium/omniverse/OmniIonRasterOverlay.h"
-#include "cesium/omniverse/OmniTileset.h"
 #include "cesium/omniverse/RenderStatistics.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
 #include "cesium/omniverse/TaskProcessor.h"
 #include "cesium/omniverse/TilesetStatistics.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdData.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdNotificationHandler.h"
 #include "cesium/omniverse/UsdUtil.h"
 
@@ -24,6 +21,7 @@
 #undef OPAQUE
 #endif
 
+#include <CesiumAsync/AsyncSystem.h>
 #include <CesiumAsync/CachingAssetAccessor.h>
 #include <CesiumAsync/SqliteCache.h>
 #include <CesiumCurl/CurlAssetAccessor.h>
@@ -56,26 +54,19 @@ std::string getCacheDatabaseName(const std::filesystem::path& cesiumCacheDirecto
     return {};
 }
 
-std::shared_ptr<CesiumAsync::ICacheDatabase> makeCacheDatabase(
+std::shared_ptr<CesiumAsync::ICacheDatabase> createCacheDatabase(
     const std::filesystem::path& cesiumCacheDirectory,
-    const std::shared_ptr<ILogger>& logger,
-    const ISettings& settings) {
-    uint64_t maxCacheItems = settings.getMaxCacheItems();
+    uint64_t maxCacheItems,
+    const std::shared_ptr<ILogger>& pLogger) {
     if (maxCacheItems == 0) {
-        logger->oneTimeWarning("maxCacheItems set to 0, so disabling accessor cache");
+        pLogger->oneTimeWarning("maxCacheItems set to 0, so disabling accessor cache");
         return {};
     } else if (auto dbName = getCacheDatabaseName(cesiumCacheDirectory); !dbName.empty()) {
-        logger->oneTimeWarning("Cesium cache file: {}", dbName);
-        return std::make_shared<CesiumAsync::SqliteCache>(logger, dbName, maxCacheItems);
+        pLogger->oneTimeWarning("Cesium cache file: {}", dbName);
+        return std::make_shared<CesiumAsync::SqliteCache>(pLogger, dbName, maxCacheItems);
     }
-    logger->oneTimeWarning("could not get name for cache database");
+    pLogger->oneTimeWarning("could not get name for cache database");
     return {};
-}
-
-uint64_t getSecondsSinceEpoch() {
-    const auto timePoint = std::chrono::system_clock::now();
-    return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::seconds>(timePoint.time_since_epoch()).count());
 }
 
 CesiumCurl::CurlAssetAccessorOptions createCurlAssetAccessorOptions() {
@@ -98,36 +89,43 @@ CesiumCurl::CurlAssetAccessorOptions createCurlAssetAccessorOptions() {
     return options;
 }
 
+std::shared_ptr<CesiumAsync::IAssetAccessor> createAssetAccessor(
+    const std::shared_ptr<CesiumAsync::ICacheDatabase>& pCacheDatabase,
+    const std::shared_ptr<ILogger>& pLogger) {
+    if (pCacheDatabase) {
+        return std::make_shared<CesiumAsync::CachingAssetAccessor>(
+            pLogger, std::make_shared<CesiumCurl::CurlAssetAccessor>(createCurlAssetAccessorOptions()), pCacheDatabase);
+    }
+
+    return std::make_shared<CesiumCurl::CurlAssetAccessor>(createCurlAssetAccessorOptions());
+}
+
+uint64_t getSecondsSinceEpoch() {
+    const auto timePoint = std::chrono::system_clock::now();
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(timePoint.time_since_epoch()).count());
+}
+
 } // namespace
 
-Context::Context(std::unique_ptr<ISubsystem>&& pSubsystem, const std::filesystem::path& cesiumCacheDirectory)
-    : _pSubsystem(std::move(pSubsystem))
+Context::Context(
+    const std::function<std::unique_ptr<UsdManager>(Context*)>& makeUsdManager,
+    const std::function<std::unique_ptr<ISubsystem>(Context*)>& makeSubsystem,
+    const std::filesystem::path& cesiumCacheDirectory)
+    : _pUsdManager(makeUsdManager(this))
+    , _pSubsystem(makeSubsystem(this))
     , _pTaskProcessor(std::make_shared<TaskProcessor>())
     , _pAsyncSystem(std::make_unique<CesiumAsync::AsyncSystem>(_pTaskProcessor))
-    , _pCacheDatabase(
-          makeCacheDatabase(cesiumCacheDirectory.lexically_normal(), getLogger(), _pSubsystem->getSettings()))
+    , _pCacheDatabase(createCacheDatabase(
+          cesiumCacheDirectory.lexically_normal(),
+          _pSubsystem->getMaxCacheItems(),
+          _pSubsystem->getLogger()))
     , _pCreditSystem(std::make_shared<CesiumUtility::CreditSystem>())
-    , _pAssetRegistry(std::make_unique<AssetRegistry>(this))
+    , _pAssetRegistry(std::make_unique<CesiumAssetRegistry>(this))
     , _pCesiumIonSessionManager(std::make_unique<CesiumIonSessionManager>(this))
-    , _pCesiumIonServerManager(std::make_unique<CesiumIonServerManager>(this))
-    , _pUsdNotificationHandler(std::make_unique<UsdNotificationHandler>(this))
+    , _pAssetAccessor(createAssetAccessor(_pCacheDatabase, _pSubsystem->getLogger()))
     , _contextId(static_cast<int64_t>(getSecondsSinceEpoch())) {
-    if (_pCacheDatabase) {
-        _pAssetAccessor = std::make_shared<CesiumAsync::CachingAssetAccessor>(
-            getLogger(),
-            std::make_shared<CesiumCurl::CurlAssetAccessor>(createCurlAssetAccessorOptions()),
-            _pCacheDatabase);
-    } else {
-        _pAssetAccessor = std::make_shared<CesiumCurl::CurlAssetAccessor>(createCurlAssetAccessorOptions());
-    }
     CesiumGltfConverters::registerAllConverterTypes();
-
-#if CESIUM_TRACING_ENABLED
-    const auto timeNow = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now());
-    const auto timeSinceEpoch = timeNow.time_since_epoch().count();
-    const auto path = cesiumExtensionLocation / fmt::format("cesium-trace-{}.json", timeSinceEpoch);
-    CESIUM_TRACE_INIT(path.string());
-#endif
 }
 
 Context::~Context() {
@@ -137,11 +135,11 @@ Context::~Context() {
 }
 
 const ISubsystem& Context::getSubsystem() const {
-    return *_pSubsystem.get();
+    return *_pSubsystem;
 }
 
 ISubsystem& Context::getSubsystem() {
-    return *_pSubsystem.get();
+    return *_pSubsystem;
 }
 
 std::shared_ptr<TaskProcessor> Context::getTaskProcessor() const {
@@ -149,7 +147,11 @@ std::shared_ptr<TaskProcessor> Context::getTaskProcessor() const {
 }
 
 const CesiumAsync::AsyncSystem& Context::getAsyncSystem() const {
-    return *_pAsyncSystem.get();
+    return *_pAsyncSystem;
+}
+
+CesiumAsync::AsyncSystem& Context::getAsyncSystem() {
+    return *_pAsyncSystem;
 }
 
 std::shared_ptr<CesiumAsync::IAssetAccessor> Context::getAssetAccessor() const {
@@ -164,28 +166,28 @@ std::shared_ptr<ILogger> Context::getLogger() const {
     return _pSubsystem->getLogger();
 }
 
-const AssetRegistry& Context::getAssetRegistry() const {
-    return *_pAssetRegistry.get();
+const CesiumAssetRegistry& Context::getAssetRegistry() const {
+    return *_pAssetRegistry;
 }
 
-AssetRegistry& Context::getAssetRegistry() {
-    return *_pAssetRegistry.get();
+CesiumAssetRegistry& Context::getAssetRegistry() {
+    return *_pAssetRegistry;
 }
 
 const CesiumIonSessionManager& Context::getCesiumIonSessionManager() const {
-    return *_pCesiumIonSessionManager.get();
+    return *_pCesiumIonSessionManager;
 }
 
 CesiumIonSessionManager& Context::getCesiumIonSessionManager() {
-    return *_pCesiumIonSessionManager.get();
+    return *_pCesiumIonSessionManager;
 }
 
-const CesiumIonServerManager& Context::getCesiumIonServerManager() const {
-    return *_pCesiumIonServerManager.get();
+const UsdManager* Context::getUsdManager() const {
+    return _pUsdManager ? _pUsdManager.get() : nullptr;
 }
 
-CesiumIonServerManager& Context::getCesiumIonServerManager() {
-    return *_pCesiumIonServerManager.get();
+UsdManager* Context::getUsdManager() {
+    return _pUsdManager ? _pUsdManager.get() : nullptr;
 }
 
 void Context::clearStage() {
@@ -193,29 +195,17 @@ void Context::clearStage() {
     // resources are released back into the pool. Then clear the pools.
     _pAssetRegistry->clear();
     _pSubsystem->clear();
-    _pUsdNotificationHandler->clear();
+
+    if (_pUsdManager) {
+        _pUsdManager->clear();
+    }
 }
 
 void Context::reloadStage() {
     clearStage();
 
-    // Populate the asset registry from prims already on the stage
-    _pUsdNotificationHandler->onStageLoaded();
-
-    // Apply debug settings
-    auto pData = _pAssetRegistry->getFirstData();
-    if (pData) {
-        _pSubsystem->applyDebugSettings(DebugSettings{
-            .disableMaterials = pData->getDebugDisableMaterials(),
-            .disableTextures = pData->getDebugDisableTextures(),
-            .disableGeometryPool = pData->getDebugDisableGeometryPool(),
-            .disableMaterialPool = pData->getDebugDisableMaterialPool(),
-            .disableTexturePool = pData->getDebugDisableTexturePool(),
-            .geometryPoolInitialCapacity = pData->getDebugGeometryPoolInitialCapacity(),
-            .materialPoolInitialCapacity = pData->getDebugMaterialPoolInitialCapacity(),
-            .texturePoolInitialCapacity = pData->getDebugTexturePoolInitialCapacity(),
-            .randomColors = pData->getDebugRandomColors(),
-        });
+    if (_pUsdManager) {
+        _pUsdManager->reload();
     }
 }
 
@@ -227,58 +217,14 @@ void Context::clearAccessorCache() {
 
 void Context::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     _pAsyncSystem->dispatchMainThreadTasks();
-    _pUsdNotificationHandler->onUpdateFrame();
-    _pAssetRegistry->onUpdateFrame(viewports, waitForLoadingTiles);
-    _pCesiumIonServerManager->onUpdateFrame();
-}
 
-void Context::onUsdStageChanged(int64_t usdStageId) {
-    if (_usdStageId == usdStageId) {
-        return;
+    if (_pUsdManager) {
+        _pUsdManager->onUpdateFrame(viewports, waitForLoadingTiles);
     }
-
-    // Remove references to the old stage
-    _pUsdStage = nullptr;
-    _pSubsystem->releaseStage();
-    _usdStageId = 0;
-
-    // Now it's safe to clear anything else that references the old stage
-    clearStage();
-
-    if (usdStageId > 0) {
-        _pUsdStage =
-            pxr::UsdUtilsStageCache::Get().Find(pxr::UsdStageCache::Id::FromLongInt(static_cast<long>(usdStageId)));
-
-        _pSubsystem->acquireStage(usdStageId);
-
-        _usdStageId = usdStageId;
-
-        reloadStage();
-    }
-}
-
-const pxr::UsdStageWeakPtr& Context::getUsdStage() const {
-    return _pUsdStage;
-}
-
-pxr::UsdStageWeakPtr& Context::getUsdStage() {
-    return _pUsdStage;
-}
-
-int64_t Context::getUsdStageId() const {
-    return _usdStageId;
-}
-
-bool Context::hasUsdStage() const {
-    return getUsdStageId() != 0;
 }
 
 RenderStatistics Context::getRenderStatistics() const {
     RenderStatistics renderStatistics;
-
-    if (!hasUsdStage()) {
-        return renderStatistics;
-    }
 
     SubsystemStatistics subsystemStatistics = _pSubsystem->getStatistics();
 

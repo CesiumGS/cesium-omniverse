@@ -198,7 +198,7 @@ class FabricMaterial {
     omni::fabric::Token _defaultTransparentTextureAssetPathToken;
     bool _debugRandomColors;
     int64_t _poolId;
-    int64_t _stageId;
+    uint64_t _fabricStageId;
     bool _usesDefaultMaterial;
 
     AlphaMode _alphaMode{AlphaMode::OPAQUE};

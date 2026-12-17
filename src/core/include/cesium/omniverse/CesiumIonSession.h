@@ -1,7 +1,5 @@
 #pragma once
 
-#include "cesium/omniverse/OmniIonServer.h"
-
 #include <CesiumAsync/AsyncSystem.h>
 #include <CesiumAsync/SharedFuture.h>
 #include <CesiumIonClient/ApplicationData.h>
@@ -17,14 +15,16 @@ class IAssetAccessor;
 
 namespace cesium::omniverse {
 
+class Context;
+
 class CesiumIonSession {
   public:
     CesiumIonSession(
         Context* pContext,
         const CesiumAsync::AsyncSystem& asyncSystem,
         std::shared_ptr<CesiumAsync::IAssetAccessor> pAssetAccessor,
-        std::string ionServerUrl,
-        std::string ionApiUrl,
+        const std::string& ionServerUrl,
+        const std::string& ionApiUrl,
         int64_t ionApplicationId);
     ~CesiumIonSession() = default;
     CesiumIonSession(const CesiumIonSession&) = delete;
@@ -135,15 +135,15 @@ class CesiumIonSession {
 
     std::optional<CesiumAsync::SharedFuture<CesiumIonClient::Token>> _projectDefaultTokenDetailsFuture;
 
-    bool _isConnecting;
-    bool _isResuming;
-    bool _isLoadingProfile;
-    bool _isLoadingAssets;
-    bool _isLoadingTokens;
+    bool _isConnecting{false};
+    bool _isResuming{false};
+    bool _isLoadingProfile{false};
+    bool _isLoadingAssets{false};
+    bool _isLoadingTokens{false};
 
-    bool _loadProfileQueued;
-    bool _loadAssetsQueued;
-    bool _loadTokensQueued;
+    bool _loadProfileQueued{false};
+    bool _loadAssetsQueued{false};
+    bool _loadTokensQueued{false};
 
     std::string _authorizeUrl;
     std::string _ionServerUrl;

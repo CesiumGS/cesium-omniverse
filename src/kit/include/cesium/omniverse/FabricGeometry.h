@@ -61,7 +61,7 @@ class FabricGeometry {
     omni::fabric::Path _path;
     FabricGeometryDescriptor _geometryDescriptor;
     int64_t _poolId;
-    int64_t _stageId;
+    uint64_t _fabricStageId;
 };
 
 } // namespace cesium::omniverse

@@ -2,9 +2,10 @@
 
 #include "testUtils.h"
 
-#include "cesium/omniverse/AssetRegistry.h"
+#include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
-#include "cesium/omniverse/OmniTileset.h"
+#include "cesium/omniverse/UsdAssetRegistry.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #ifdef CESIUM_OMNI_MSVC
@@ -67,8 +68,9 @@ void setUpTilesetTests(Context* pContext, const pxr::SdfPath& rootPath) {
         bus->createSubscriptionToPushByType(tilesetLoadedEvent, tilesetLoadListener.get(), carb::events::kDefaultOrder);
 
     // Load a local test tileset
-    endToEndTilesetPath = UsdUtil::makeUniquePath(pContext->getUsdStage(), rootPath, "endToEndTileset");
-    auto endToEndTileset = UsdUtil::defineCesiumTileset(pContext->getUsdStage(), endToEndTilesetPath);
+    endToEndTilesetPath =
+        UsdUtil::makeUniquePath(pContext->getUsdManager()->getUsdStage(), rootPath, "endToEndTileset");
+    auto endToEndTileset = UsdUtil::defineCesiumTileset(pContext->getUsdManager()->getUsdStage(), endToEndTilesetPath);
     std::string tilesetFilePath = "file://" TEST_WORKING_DIRECTORY "/tests/testAssets/tilesets/Tileset/tileset.json";
 
     endToEndTileset.GetSourceTypeAttr().Set(pxr::TfToken("url"));

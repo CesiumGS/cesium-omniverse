@@ -47,7 +47,7 @@ class LocalHorizontalCoordinateSystem;
 } // namespace CesiumGeospatial
 
 namespace cesium::omniverse {
-class Context;
+class UsdManager;
 struct Viewport;
 } // namespace cesium::omniverse
 
@@ -75,21 +75,21 @@ pxr::GfMatrix4d glmToUsdMatrix(const glm::dmat4& matrix);
 
 glm::dmat4 computePrimLocalToWorldTransform(const pxr::UsdStageWeakPtr& pStage, const pxr::SdfPath& path);
 glm::dmat4 computePrimWorldToLocalTransform(const pxr::UsdStageWeakPtr& pStage, const pxr::SdfPath& path);
-glm::dmat4 computeEcefToStageTransform(const Context& context, const pxr::SdfPath& georeferencePath);
+glm::dmat4 computeEcefToStageTransform(const UsdManager& usdManager, const pxr::SdfPath& georeferencePath);
 glm::dmat4 computeEcefToPrimWorldTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath);
 glm::dmat4 computePrimWorldToEcefTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath);
 glm::dmat4 computeEcefToPrimLocalTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath);
 glm::dmat4 computePrimLocalToEcefTransform(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath);
 CesiumGeospatial::LocalHorizontalCoordinateSystem computeLocalCoordinateSystem(
@@ -98,7 +98,7 @@ CesiumGeospatial::LocalHorizontalCoordinateSystem computeLocalCoordinateSystem(
     const CesiumGeospatial::Ellipsoid& ellipsoid);
 
 Cesium3DTilesSelection::ViewState computeViewState(
-    const Context& context,
+    const UsdManager& usdManager,
     const pxr::SdfPath& georeferencePath,
     const pxr::SdfPath& primPath,
     const Viewport& viewport,
@@ -181,6 +181,6 @@ struct TranslateRotateScaleOps {
 
 std::optional<TranslateRotateScaleOps> getOrCreateTranslateRotateScaleOps(const pxr::UsdGeomXformable& xformable);
 
-bool getDebugDisableGeoreferencing(const Context& context);
+bool getDebugDisableGeoreferencing(const UsdManager& usdManager);
 
 }; // namespace cesium::omniverse::UsdUtil

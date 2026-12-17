@@ -9,12 +9,12 @@
 
 namespace cesium::omniverse {
 
+class CesiumTileset;
 class Context;
-class OmniTileset;
 
 class SubsystemPrepareRendererResources : public Cesium3DTilesSelection::IPrepareRendererResources {
   public:
-    SubsystemPrepareRendererResources(Context* pContext, OmniTileset* pTileset);
+    SubsystemPrepareRendererResources(Context* pContext, CesiumTileset* pTileset);
     // NOLINTNEXTLINE(modernize-use-override)
     virtual ~SubsystemPrepareRendererResources() = default;
 
@@ -23,7 +23,7 @@ class SubsystemPrepareRendererResources : public Cesium3DTilesSelection::IPrepar
 
   protected:
     Context* _pContext;
-    OmniTileset* _pTileset;
+    CesiumTileset* _pTileset;
 };
 
 } // namespace cesium::omniverse

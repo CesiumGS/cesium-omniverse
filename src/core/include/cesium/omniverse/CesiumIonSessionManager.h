@@ -22,8 +22,9 @@ class CesiumIonSessionManager {
     getOrCreateSession(const std::string& ionServerUrl, const std::string& ionServerApiUrl, int64_t applicationId);
 
   private:
-    std::unordered_map<std::string, std::shared_ptr<CesiumIonSession>> _sessions;
     Context* _pContext;
+
+    std::unordered_map<std::string, std::shared_ptr<CesiumIonSession>> _sessions;
 };
 
 } // namespace cesium::omniverse

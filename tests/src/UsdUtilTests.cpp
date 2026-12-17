@@ -3,6 +3,7 @@
 #include "testUtils.h"
 
 #include "cesium/omniverse/Context.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #ifdef CESIUM_OMNI_MSVC
@@ -38,7 +39,7 @@ pxr::SdfPath defineGlobeAnchorPath;
 using namespace cesium::omniverse;
 using namespace cesium::omniverse::UsdUtil;
 
-const Context* pContext;
+const UsdManager* pUsdManager;
 
 void setUpUsdUtilTests(cesium::omniverse::Context* context, const pxr::SdfPath& rootPath) {
     // might as well name the prims after the function as well, to ensure uniqueness and clarity
@@ -48,12 +49,12 @@ void setUpUsdUtilTests(cesium::omniverse::Context* context, const pxr::SdfPath& 
     defineCesiumTilesetPath = rootPath.AppendChild(pxr::TfToken("defineCesiumTileset"));
     defineGlobeAnchorPath = rootPath.AppendChild(pxr::TfToken("defineGlobeAnchor"));
 
-    defineCesiumData(context->getUsdStage(), defineCesiumDataPath);
-    defineCesiumGeoreference(context->getUsdStage(), defineCesiumGeoreferencePath);
-    defineCesiumTileset(context->getUsdStage(), defineCesiumTilesetPath);
-    defineCesiumIonRasterOverlay(context->getUsdStage(), defineCesiumIonRasterOverlayPath);
+    pUsdManager = context->getUsdManager();
 
-    pContext = context;
+    defineCesiumData(pUsdManager->getUsdStage(), defineCesiumDataPath);
+    defineCesiumGeoreference(pUsdManager->getUsdStage(), defineCesiumGeoreferencePath);
+    defineCesiumTileset(pUsdManager->getUsdStage(), defineCesiumTilesetPath);
+    defineCesiumIonRasterOverlay(pUsdManager->getUsdStage(), defineCesiumIonRasterOverlayPath);
 }
 
 void cleanUpUsdUtilTests(const pxr::UsdStageRefPtr& stage) {
@@ -70,9 +71,9 @@ TEST_SUITE("UsdUtil tests") {
 
     TEST_CASE("Check expected initial state") {
         auto cesiumObjPath = pxr::SdfPath("/Cesium");
-        CHECK(primExists(pContext->getUsdStage(), cesiumObjPath));
+        CHECK(primExists(pUsdManager->getUsdStage(), cesiumObjPath));
         // TODO can we check something invisible here too?
-        CHECK(isPrimVisible(pContext->getUsdStage(), cesiumObjPath));
+        CHECK(isPrimVisible(pUsdManager->getUsdStage(), cesiumObjPath));
     }
 
     TEST_CASE("Check glm/usd conversion functions") {
@@ -83,15 +84,17 @@ TEST_SUITE("UsdUtil tests") {
     }
 
     TEST_CASE("Tests that require prim creation") {
-        auto primPath = makeUniquePath(pContext->getUsdStage(), getRootPath(pContext->getUsdStage()), "CesiumTestPrim");
-        auto prim = pContext->getUsdStage()->DefinePrim(primPath);
+        auto primPath =
+            makeUniquePath(pUsdManager->getUsdStage(), getRootPath(pUsdManager->getUsdStage()), "CesiumTestPrim");
+        auto prim = pUsdManager->getUsdStage()->DefinePrim(primPath);
 
         // Intentionally try the same prim name
-        auto cubePath = makeUniquePath(pContext->getUsdStage(), getRootPath(pContext->getUsdStage()), "CesiumTestPrim");
+        auto cubePath =
+            makeUniquePath(pUsdManager->getUsdStage(), getRootPath(pUsdManager->getUsdStage()), "CesiumTestPrim");
         // Tests makeUniquePath actually returns unique paths
         CHECK(primPath.GetPrimPath() != cubePath.GetPrimPath());
 
-        auto cube = pxr::UsdGeomCube::Define(pContext->getUsdStage(), cubePath);
+        auto cube = pxr::UsdGeomCube::Define(pUsdManager->getUsdStage(), cubePath);
 
         auto xformApiCube = pxr::UsdGeomXformCommonAPI(cube);
         xformApiCube.SetRotate({30, 60, 90});
@@ -105,10 +108,10 @@ TEST_SUITE("UsdUtil tests") {
 
         xformableCube.GetLocalTransformation(&cubeXform, &xformStackResetNeeded);
 
-        CHECK(usdToGlmMatrix(cubeXform) == computePrimLocalToWorldTransform(pContext->getUsdStage(), cubePath));
+        CHECK(usdToGlmMatrix(cubeXform) == computePrimLocalToWorldTransform(pUsdManager->getUsdStage(), cubePath));
 
-        pContext->getUsdStage()->RemovePrim(primPath);
-        pContext->getUsdStage()->RemovePrim(cubePath);
+        pUsdManager->getUsdStage()->RemovePrim(primPath);
+        pUsdManager->getUsdStage()->RemovePrim(cubePath);
     }
 
     TEST_CASE("Test UTF-8 path names") {
@@ -123,29 +126,29 @@ TEST_SUITE("UsdUtil tests") {
             }
 
             auto safeUniquePath =
-                makeUniquePath(pContext->getUsdStage(), getRootPath(pContext->getUsdStage()), randomUTF8String);
+                makeUniquePath(pUsdManager->getUsdStage(), getRootPath(pUsdManager->getUsdStage()), randomUTF8String);
 
-            pContext->getUsdStage()->DefinePrim(safeUniquePath);
-            CHECK(primExists(pContext->getUsdStage(), safeUniquePath));
-            pContext->getUsdStage()->RemovePrim(safeUniquePath);
-            CHECK_FALSE(primExists(pContext->getUsdStage(), safeUniquePath));
+            pUsdManager->getUsdStage()->DefinePrim(safeUniquePath);
+            CHECK(primExists(pUsdManager->getUsdStage(), safeUniquePath));
+            pUsdManager->getUsdStage()->RemovePrim(safeUniquePath);
+            CHECK_FALSE(primExists(pUsdManager->getUsdStage(), safeUniquePath));
         }
     }
 
     TEST_CASE("Cesium helper functions") {
 
-        auto rootPath = getRootPath(pContext->getUsdStage());
+        auto rootPath = getRootPath(pUsdManager->getUsdStage());
 
-        CHECK(isCesiumData(pContext->getUsdStage(), defineCesiumDataPath));
-        CHECK(isCesiumGeoreference(pContext->getUsdStage(), defineCesiumGeoreferencePath));
-        CHECK(isCesiumTileset(pContext->getUsdStage(), defineCesiumTilesetPath));
-        CHECK(isCesiumIonRasterOverlay(pContext->getUsdStage(), defineCesiumIonRasterOverlayPath));
+        CHECK(isCesiumData(pUsdManager->getUsdStage(), defineCesiumDataPath));
+        CHECK(isCesiumGeoreference(pUsdManager->getUsdStage(), defineCesiumGeoreferencePath));
+        CHECK(isCesiumTileset(pUsdManager->getUsdStage(), defineCesiumTilesetPath));
+        CHECK(isCesiumIonRasterOverlay(pUsdManager->getUsdStage(), defineCesiumIonRasterOverlayPath));
     }
 
     TEST_CASE("Smoke tests") {
         // functions for which we do not yet have better tests,
         // but we can at least verify they don't throw
-        CHECK_NOTHROW(getUsdUpAxis(pContext->getUsdStage()));
-        CHECK(getUsdMetersPerUnit(pContext->getUsdStage()) > 0);
+        CHECK_NOTHROW(getUsdUpAxis(pUsdManager->getUsdStage()));
+        CHECK(getUsdMetersPerUnit(pUsdManager->getUsdStage()) > 0);
     }
 }

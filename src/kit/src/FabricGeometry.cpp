@@ -11,6 +11,7 @@
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/KitSubsystem.h"
 #include "cesium/omniverse/MathUtil.h"
+#include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdUtil.h"
 
 #include <carb/Numeric.h>
@@ -78,7 +79,7 @@ FabricGeometry::FabricGeometry(
     , _path(path)
     , _geometryDescriptor(geometryDescriptor)
     , _poolId(poolId)
-    , _stageId(pContext->getUsdStageId()) {
+    , _fabricStageId(_pSubsystem->getFabricStageId()) {
     if (stageDestroyed()) {
         return;
     }
@@ -525,7 +526,7 @@ bool FabricGeometry::stageDestroyed() {
     // Tile render resources may be processed asynchronously even after the tileset and stage have been destroyed.
     // Add this check to all public member functions, including constructors and destructors, to prevent them from
     // modifying the stage.
-    return _stageId != _pContext->getUsdStageId();
+    return _fabricStageId != _pSubsystem->getFabricStageId();
 }
 
 }; // namespace cesium::omniverse

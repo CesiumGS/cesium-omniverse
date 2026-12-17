@@ -101,7 +101,7 @@ void forEachPropertyAttributeProperty(
 
                 callback(
                     propertyId,
-                    *schema.get(),
+                    *schema,
                     *pClassDefinition,
                     *pClassProperty,
                     *pPropertyAttribute,
@@ -195,7 +195,7 @@ void forEachPropertyTextureProperty(
 
                 callback(
                     propertyId,
-                    *schema.get(),
+                    *schema,
                     *pClassDefinition,
                     *pClassProperty,
                     *pPropertyTexture,
@@ -288,7 +288,7 @@ void forEachPropertyTableProperty(
 
                     callback(
                         propertyId,
-                        *schema.get(),
+                        *schema,
                         *pClassDefinition,
                         *pClassProperty,
                         *pPropertyTable,

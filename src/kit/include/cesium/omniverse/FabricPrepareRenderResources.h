@@ -12,11 +12,10 @@ namespace cesium::omniverse {
 class Context;
 class KitSubsystem;
 struct FabricMesh;
-class OmniTileset;
 
 class FabricPrepareRenderResources final : public SubsystemPrepareRendererResources {
   public:
-    FabricPrepareRenderResources(Context* pContext, KitSubsystem* pSubsystem, OmniTileset* pTileset);
+    FabricPrepareRenderResources(Context* pContext, KitSubsystem* pSubsystem, CesiumTileset* pTileset);
     ~FabricPrepareRenderResources() override = default;
     FabricPrepareRenderResources(const FabricPrepareRenderResources&) = delete;
     FabricPrepareRenderResources& operator=(const FabricPrepareRenderResources&) = delete;
