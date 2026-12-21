@@ -12,8 +12,8 @@
 #endif
 
 namespace cesium::omniverse {
-class Context;
+class UsdManager;
 }
 
-void setUpUsdUtilTests(cesium::omniverse::Context* pContext, const pxr::SdfPath& rootPath);
+void setUpUsdUtilTests(cesium::omniverse::UsdManager* pUsdManager, const pxr::SdfPath& rootPath);
 void cleanUpUsdUtilTests(const pxr::UsdStageRefPtr& stage);

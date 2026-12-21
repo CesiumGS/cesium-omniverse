@@ -36,7 +36,7 @@ setup_lib(
         "${CMAKE_CURRENT_LIST_DIR}/include/stubs"
         "${CMAKE_CURRENT_LIST_DIR}/include"
     LIBRARIES
-        CesiumOmniverseCore
+        CesiumOmniverseUsd
         fabric
         carb
         omni_kit

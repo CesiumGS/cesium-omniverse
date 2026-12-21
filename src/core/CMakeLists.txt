@@ -15,7 +15,6 @@ setup_lib(
     INCLUDE_DIRS
         "${CMAKE_CURRENT_LIST_DIR}/include"
     LIBRARIES
-        CesiumUsdSchemas
         Cesium3DTiles
         Cesium3DTilesSelection
         CesiumTilesetJsonReader
@@ -34,30 +33,6 @@ setup_lib(
         CesiumCurl
         CesiumAsync
         CesiumUtility
-        usd_ar
-        usd_arch
-        usd_boost
-        usd_gf
-        usd_js
-        usd_kind
-        usd_pcp
-        usd_plug
-        usd_python
-        usd_sdf
-        usd_sdr
-        usd_tf
-        usd_trace
-        usd_ts
-        usd_usd
-        usd_usdGeom
-        usd_usdLux
-        usd_usdShade
-        usd_usdUI
-        usd_usdUtils
-        usd_usdVol
-        usd_vt
-        usd_work
-        tbb
     ADDITIONAL_LIBRARIES
         "${ADDITIONAL_LIBRARIES}"
     ADDITIONAL_LINK_DIRECTORIES

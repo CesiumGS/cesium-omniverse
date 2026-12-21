@@ -1,16 +1,19 @@
 #pragma once
 
-#include "cesium/omniverse/ISettings.h"
+#include "cesium/omniverse/AccessToken.h"
+
+#include <cstdint>
+#include <vector>
 
 namespace cesium::omniverse {
 
-class KitSettings : public ISettings {
+class KitSettings {
   public:
-    [[nodiscard]] std::vector<AccessToken> getAccessTokens() const override;
-    void setAccessToken(const AccessToken& accessToken) const override;
-    void removeAccessToken(const std::string& ionApiUrl) const override;
-    void clearTokens() const override;
-    [[nodiscard]] uint64_t getMaxCacheItems() const override;
+    [[nodiscard]] std::vector<AccessToken> getAccessTokens() const;
+    void setAccessToken(const AccessToken& accessToken) const;
+    void removeAccessToken(const std::string& ionApiUrl) const;
+    void clearTokens() const;
+    [[nodiscard]] uint64_t getMaxCacheItems() const;
 };
 
 } // namespace cesium::omniverse

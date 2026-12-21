@@ -1,17 +1,7 @@
 #pragma once
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/usd/common.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <span>
 
@@ -23,23 +13,25 @@ namespace CesiumAsync {
 class AsyncSystem;
 class IAssetAccessor;
 class ICacheDatabase;
+class ITaskProcessor;
 } // namespace CesiumAsync
 
 namespace cesium::omniverse {
 
-class AssetRegistry;
-class CesiumIonServerManager;
+class CesiumAssetRegistry;
 class CesiumIonSessionManager;
 class ISubsystem;
 class ILogger;
-class TaskProcessor;
-class UsdNotificationHandler;
 struct RenderStatistics;
 struct Viewport;
 
 class Context {
   public:
-    Context(std::unique_ptr<ISubsystem>&& pSubsystem, const std::filesystem::path& cesiumCacheDirectory);
+    Context(
+        const std::function<std::unique_ptr<ISubsystem>(Context*)>& makeSubsystem,
+        const std::shared_ptr<ILogger>& pLogger,
+        const std::shared_ptr<CesiumAsync::ITaskProcessor>& pTaskProcessor,
+        const std::filesystem::path& cesiumCacheDirectory);
     ~Context();
     Context(const Context&) = delete;
     Context& operator=(const Context&) = delete;
@@ -48,29 +40,21 @@ class Context {
 
     [[nodiscard]] const ISubsystem& getSubsystem() const;
     [[nodiscard]] ISubsystem& getSubsystem();
-    [[nodiscard]] std::shared_ptr<TaskProcessor> getTaskProcessor() const;
+    [[nodiscard]] std::shared_ptr<CesiumAsync::ITaskProcessor> getTaskProcessor() const;
     [[nodiscard]] const CesiumAsync::AsyncSystem& getAsyncSystem() const;
+    [[nodiscard]] CesiumAsync::AsyncSystem& getAsyncSystem();
     [[nodiscard]] std::shared_ptr<CesiumAsync::IAssetAccessor> getAssetAccessor() const;
     [[nodiscard]] std::shared_ptr<CesiumUtility::CreditSystem> getCreditSystem() const;
     [[nodiscard]] std::shared_ptr<ILogger> getLogger() const;
-    [[nodiscard]] const AssetRegistry& getAssetRegistry() const;
-    [[nodiscard]] AssetRegistry& getAssetRegistry();
+    [[nodiscard]] const CesiumAssetRegistry& getAssetRegistry() const;
+    [[nodiscard]] CesiumAssetRegistry& getAssetRegistry();
     [[nodiscard]] const CesiumIonSessionManager& getCesiumIonSessionManager() const;
     [[nodiscard]] CesiumIonSessionManager& getCesiumIonSessionManager();
-    [[nodiscard]] const CesiumIonServerManager& getCesiumIonServerManager() const;
-    [[nodiscard]] CesiumIonServerManager& getCesiumIonServerManager();
 
-    void clearStage();
-    void reloadStage();
+    void clear();
     void clearAccessorCache();
 
-    void onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles);
-    void onUsdStageChanged(int64_t stageId);
-
-    [[nodiscard]] const pxr::UsdStageWeakPtr& getUsdStage() const;
-    [[nodiscard]] pxr::UsdStageWeakPtr& getUsdStage();
-    [[nodiscard]] int64_t getUsdStageId() const;
-    [[nodiscard]] bool hasUsdStage() const;
+    void onUpdateFrame();
 
     [[nodiscard]] RenderStatistics getRenderStatistics() const;
 
@@ -78,20 +62,16 @@ class Context {
 
   private:
     std::shared_ptr<ISubsystem> _pSubsystem;
-    std::shared_ptr<TaskProcessor> _pTaskProcessor;
+    std::shared_ptr<ILogger> _pLogger;
+    std::shared_ptr<CesiumAsync::ITaskProcessor> _pTaskProcessor;
     std::unique_ptr<CesiumAsync::AsyncSystem> _pAsyncSystem;
-    std::shared_ptr<CesiumAsync::IAssetAccessor> _pAssetAccessor;
     std::shared_ptr<CesiumAsync::ICacheDatabase> _pCacheDatabase;
     std::shared_ptr<CesiumUtility::CreditSystem> _pCreditSystem;
-    std::unique_ptr<AssetRegistry> _pAssetRegistry;
+    std::unique_ptr<CesiumAssetRegistry> _pAssetRegistry;
     std::unique_ptr<CesiumIonSessionManager> _pCesiumIonSessionManager;
-    std::unique_ptr<CesiumIonServerManager> _pCesiumIonServerManager;
-    std::unique_ptr<UsdNotificationHandler> _pUsdNotificationHandler;
+    std::shared_ptr<CesiumAsync::IAssetAccessor> _pAssetAccessor;
 
     int64_t _contextId;
-
-    pxr::UsdStageWeakPtr _pUsdStage;
-    int64_t _usdStageId{0};
 };
 
 } // namespace cesium::omniverse
