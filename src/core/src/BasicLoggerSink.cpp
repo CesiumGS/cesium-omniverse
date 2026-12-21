@@ -4,8 +4,7 @@
 
 namespace cesium::omniverse {
 
-BasicLoggerSink::BasicLoggerSink(BasicLogLevel logLevel)
-    : _logLevel(logLevel) {
+BasicLoggerSink::BasicLoggerSink(BasicLogLevel logLevel) {
     switch (logLevel) {
         case BasicLogLevel::VERBOSE:
             set_level(spdlog::level::trace);
@@ -28,21 +27,8 @@ BasicLoggerSink::BasicLoggerSink(BasicLogLevel logLevel)
 }
 
 void BasicLoggerSink::sink_it_(const spdlog::details::log_msg& msg) {
-    switch (_logLevel) {
-        case BasicLogLevel::VERBOSE:
-        case BasicLogLevel::INFO:
-        case BasicLogLevel::WARN:
-            std::cout << formatMessage(msg) << std::flush;
-            break;
-        case BasicLogLevel::ERROR:
-        case BasicLogLevel::FATAL:
-            std::cerr << formatMessage(msg) << std::flush;
-            break;
-        default:
-            break;
-    }
-
-    std::cout << formatMessage(msg) << std::flush;
+    std::ostream& stream = msg.level >= spdlog::level::err ? std::cerr : std::cout;
+    stream << formatMessage(msg) << std::flush;
 }
 
 void BasicLoggerSink::flush_() {}

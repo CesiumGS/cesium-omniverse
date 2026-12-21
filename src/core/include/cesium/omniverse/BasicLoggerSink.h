@@ -23,7 +23,6 @@ class BasicLoggerSink final : public spdlog::sinks::base_sink<spdlog::details::n
     std::string formatMessage(const spdlog::details::log_msg& msg);
 
     std::mutex _formatMutex;
-    BasicLogLevel _logLevel;
 };
 
 } // namespace cesium::omniverse
