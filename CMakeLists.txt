@@ -494,6 +494,25 @@ install(
             EXCLUDE_FROM_ALL)
 
 install(
+    TARGETS CesiumUsdSchemas
+            RUNTIME_DEPENDENCIES
+            DIRECTORIES
+            ${INSTALL_SEARCH_PATHS}
+            PRE_EXCLUDE_REGEXES
+            ${INSTALL_PRE_EXCLUDE_REGEXES}
+            POST_EXCLUDE_REGEXES
+            ${INSTALL_POST_EXCLUDE_REGEXES}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT ovstage
+            EXCLUDE_FROM_ALL
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT ovstage
+            EXCLUDE_FROM_ALL
+    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT ovstage
+            EXCLUDE_FROM_ALL)
+
+install(
     TARGETS cesium.omniverse.plugin
             RUNTIME_DEPENDENCIES
             PRE_INCLUDE_REGEXES

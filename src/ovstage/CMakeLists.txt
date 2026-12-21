@@ -8,6 +8,8 @@ glob_files(SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
 setup_lib(
     TARGET_NAME
         CesiumOmniverseOvstage
+    TYPE
+        SHARED
     SOURCES
         ${SOURCES}
     INCLUDE_DIRS
