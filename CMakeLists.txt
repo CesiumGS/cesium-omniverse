@@ -375,6 +375,9 @@ set(CMAKE_INSTALL_RPATH $ORIGIN)
 # Cesium Omniverse library
 add_subdirectory(src)
 
+# Demos
+add_subdirectory(demos)
+
 # unit tests
 if(CESIUM_OMNI_ENABLE_TESTS)
     enable_testing()
