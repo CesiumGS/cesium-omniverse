@@ -40,4 +40,48 @@ std::filesystem::path getUserHomeDirectory() {
     return homeDir;
 }
 
+std::filesystem::path getExecutableDirectory() {
+#ifdef _WIN32
+    uint32_t size = 1024;
+    std::wstring buffer;
+    buffer.resize(size);
+
+    do {
+        size = GetModuleFileNameW(nullptr, buffer.data(), size);
+        uint32_t lastErrorCode = GetLastError();
+        bool insufficientBuffer = lastErrorCode == ERROR_INSUFFICIENT_BUFFER;
+        bool hasError = size == 0 || (lastErrorCode != 0 && !insufficientBuffer);
+
+        if (hasError) {
+            return Error::filesystem(ErrorReason::GET_EXECUTABLE_DIRECTORY_FAILURE).toUnexpected();
+        } else if (insufficientBuffer) {
+            size *= 2;
+            buffer.resize(size);
+        } else {
+            buffer.resize(size - 1); // Removes null terminator
+            std::filesystem::path path = buffer;
+            std::filesystem::path directory = path.parent_path();
+            return directory;
+        }
+    } while (true);
+#elif defined(__linux__)
+    size_t size = 1024;
+    std::string buffer;
+    buffer.resize(size);
+    ssize_t sizeResult = readlink("/proc/self/exe", buffer.data(), size);
+    if (sizeResult == -1) {
+        return "";
+    }
+    size = static_cast<size_t>(sizeResult);
+    buffer.resize(size);
+    sizeResult = readlink("/proc/self/exe", buffer.data(), size);
+    if (sizeResult == -1) {
+        return "";
+    }
+    std::filesystem::path path = buffer;
+    std::filesystem::path directory = path.parent_path();
+    return directory;
+#endif
+}
+
 } // namespace cesium::omniverse::FilesystemUtil

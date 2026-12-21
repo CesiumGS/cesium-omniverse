@@ -1,5 +1,6 @@
 #include "cesium/omniverse/BasicLogger.h"
 #include "cesium/omniverse/BasicTaskProcessor.h"
+#include "cesium/omniverse/FilesystemUtil.h"
 
 #include <cesium/omniverse/Context.h>
 #include <cesium/omniverse/ILogger.h>
@@ -45,23 +46,29 @@ template <typename Result> void rtx(Result result, std::string_view what, const 
 } // namespace
 
 int main() {
-    // TODO: pass whatever logger you'd like into Context
+    const auto pLogger = std::make_shared<BasicLogger>();
+    const auto pTaskProcessor = std::make_shared<BasicTaskProcessor>(std::thread::hardware_concurrency());
 
-    const auto cesiumMdlPath = std::filesystem::path(CESIUM_MDL_PATH);
-    const auto cesiumCacheDirectory = std::filesystem::path(CESIUM_CACHE_DIRECTORY);
+    const auto executableDirectory = FilesystemUtil::getExecutableDirectory();
+
+    if (executableDirectory.empty()) {
+        pLogger->error("Could not get executable directory");
+        return 1;
+    }
+
+    const auto cesiumMdlPath = executableDirectory / "cesium" / "cesium.mdl";
+    const auto& cesiumCacheDirectory = executableDirectory;
 
     const auto makeUsdManager = [](Context* /* context */) { return nullptr; };
     const auto makeSubsystem = [&cesiumMdlPath](Context* context) {
         return std::make_unique<OvstageSubsystem>(context, cesiumMdlPath);
     };
 
-    const auto pLogger = std::make_shared<BasicLogger>();
-    const auto pTaskProcessor = std::make_shared<BasicTaskProcessor>(std::thread::hardware_concurrency());
-
     auto pContext =
         std::make_unique<Context>(makeUsdManager, makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
 
-    const ovrtx_config_entry_t rtxRoot = ovrtx_config_entry_binary_package_root_path(view(OVRTX_ROOT "/bin"));
+    const ovrtx_config_entry_t rtxRoot =
+        ovrtx_config_entry_binary_package_root_path(view(OVX_CONFIG_EXECUTABLE_DIR_TOKEN "/ovrtx"));
     const ovrtx_config_t rtxConfig{&rtxRoot, 1};
     rtx(ovrtx_register_schema_paths(&rtxConfig), "register schemas", *pContext);
 

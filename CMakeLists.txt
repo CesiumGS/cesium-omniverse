@@ -687,6 +687,12 @@ install(
     EXCLUDE_FROM_ALL)
 
 install(
+    FILES "${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/mdl/cesium.mdl"
+    DESTINATION "${PROJECT_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}/cesium"
+    COMPONENT kit-ext
+    EXCLUDE_FROM_ALL)
+
+install(
     FILES "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.plugInfo.json.kit"
     DESTINATION "${KIT_EXTENSION_PLUGINS_PATH}/CesiumUsdSchemas/resources/"
     RENAME "plugInfo.json"
