@@ -8,17 +8,6 @@
 #include <memory>
 #include <string>
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/usd/common.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 namespace Cesium3DTilesSelection {
 class Tileset;
 }
@@ -45,13 +34,13 @@ class ISubsystem {
     [[nodiscard]] virtual std::string printStage() const = 0;
     virtual std::shared_ptr<SubsystemPrepareRendererResources>
     createPrepareRendererResources(CesiumTileset* pTileset) = 0;
-    [[nodiscard]] virtual bool materialHasCesiumNodes(const pxr::SdfPath& materialPath) const = 0;
+    [[nodiscard]] virtual bool materialHasCesiumNodes(const std::string& materialPath) const = 0;
     [[nodiscard]] virtual bool
-    isShaderConnectedToMaterial(const pxr::SdfPath& materialPath, const pxr::SdfPath& shaderPath) const = 0;
+    isShaderConnectedToMaterial(const std::string& materialPath, const std::string& shaderPath) const = 0;
     virtual void updateShaderInput(
-        const pxr::SdfPath& materialPath,
-        const pxr::SdfPath& shaderPath,
-        const pxr::TfToken& property) const = 0;
+        const std::string& materialPath,
+        const std::string& shaderPath,
+    const std::string& property) const = 0;
     virtual void updateRasterOverlayAlpha(
         const Cesium3DTilesSelection::Tileset& tileset,
         uint64_t rasterOverlayIndex,
@@ -62,20 +51,20 @@ class ISubsystem {
         double displayOpacity) const = 0;
     virtual void updateShaderInput(
         const Cesium3DTilesSelection::Tileset& tileset,
-        const pxr::SdfPath& shaderPath,
-        const pxr::TfToken& attributeName) const = 0;
+        const std::string& shaderPath,
+        const std::string& attributeName) const = 0;
     virtual void setContentVisiblity(void* pRenderResources, bool visible) const = 0;
     [[nodiscard]] virtual uint64_t getMaxCacheItems() const = 0;
 
     // Cesium ion related notifications
     virtual void tilesetInvalidToken(
-        const pxr::SdfPath& path,
+        const std::string& path,
         int64_t ionAssetId,
         const std::string& name,
         const std::string& errorMessage) const = 0;
     virtual void
     rasterOverlayInvalidToken(int64_t ionAssetId, const std::string& name, const std::string& errorMessage) const = 0;
-    virtual void tilesetLoaded(const pxr::SdfPath& path) const = 0;
+    virtual void tilesetLoaded(const std::string& path) const = 0;
     [[nodiscard]] virtual std::vector<AccessToken> getAccessTokens() const = 0;
     virtual void setAccessToken(const AccessToken& accessToken) const = 0;
     virtual void removeAccessToken(const std::string& ionApiUrl) const = 0;

@@ -9,11 +9,6 @@
 #include "cesium/omniverse/RenderStatistics.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
 #include "cesium/omniverse/TilesetStatistics.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdData.h"
-#include "cesium/omniverse/UsdManager.h"
-#include "cesium/omniverse/UsdNotificationHandler.h"
-#include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumAsync/ITaskProcessor.h>
 
@@ -28,18 +23,6 @@
 #include <CesiumCurl/CurlAssetAccessor.h>
 #include <CesiumGltfConverters/registerAllConverterTypes.h>
 #include <CesiumUtility/CreditSystem.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/sdf/path.h>
-#include <pxr/usd/usdUtils/stageCache.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
 
 #include <chrono>
 
@@ -110,13 +93,11 @@ uint64_t getSecondsSinceEpoch() {
 } // namespace
 
 Context::Context(
-    const std::function<std::unique_ptr<UsdManager>(Context*)>& makeUsdManager,
     const std::function<std::unique_ptr<ISubsystem>(Context*)>& makeSubsystem,
     const std::shared_ptr<ILogger>& pLogger,
     const std::shared_ptr<CesiumAsync::ITaskProcessor>& pTaskProcessor,
     const std::filesystem::path& cesiumCacheDirectory)
-    : _pUsdManager(makeUsdManager(this))
-    , _pSubsystem(makeSubsystem(this))
+    : _pSubsystem(makeSubsystem(this))
     , _pLogger(pLogger)
     , _pTaskProcessor(pTaskProcessor)
     , _pAsyncSystem(std::make_unique<CesiumAsync::AsyncSystem>(_pTaskProcessor))
@@ -131,7 +112,7 @@ Context::Context(
 }
 
 Context::~Context() {
-    clearStage();
+    clear();
 
     CESIUM_TRACE_SHUTDOWN();
 }
@@ -184,31 +165,11 @@ CesiumIonSessionManager& Context::getCesiumIonSessionManager() {
     return *_pCesiumIonSessionManager;
 }
 
-const UsdManager* Context::getUsdManager() const {
-    return _pUsdManager ? _pUsdManager.get() : nullptr;
-}
-
-UsdManager* Context::getUsdManager() {
-    return _pUsdManager ? _pUsdManager.get() : nullptr;
-}
-
-void Context::clearStage() {
+void Context::clear() {
     // The order is important. Clear the asset registry first so that subsystem
     // resources are released back into the pool. Then clear the pools.
     _pAssetRegistry->clear();
     _pSubsystem->clear();
-
-    if (_pUsdManager) {
-        _pUsdManager->clear();
-    }
-}
-
-void Context::reloadStage() {
-    clearStage();
-
-    if (_pUsdManager) {
-        _pUsdManager->reload();
-    }
 }
 
 void Context::clearAccessorCache() {
@@ -217,12 +178,8 @@ void Context::clearAccessorCache() {
     }
 }
 
-void Context::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
+void Context::onUpdateFrame() {
     _pAsyncSystem->dispatchMainThreadTasks();
-
-    if (_pUsdManager) {
-        _pUsdManager->onUpdateFrame(viewports, waitForLoadingTiles);
-    }
 }
 
 RenderStatistics Context::getRenderStatistics() const {

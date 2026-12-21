@@ -5,22 +5,18 @@
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/ISubsystem.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdIonServer.h"
-#include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumAsync/IAssetResponse.h>
 #include <CesiumIonClient/Token.h>
 #include <CesiumRasterOverlays/IonRasterOverlay.h>
 #include <CesiumRasterOverlays/RasterOverlay.h>
-#include <CesiumUsdSchemas/ionRasterOverlay.h>
 #include <CesiumUtility/IntrusivePointer.h>
 
 namespace cesium::omniverse {
 
 CesiumIonRasterOverlay::CesiumIonRasterOverlay(
     Context* pContext,
-    const pxr::SdfPath& path,
+    const std::string& path,
     const std::string& name,
     int64_t ionAssetId,
     const CesiumIonClient::Token& ionAccessToken,

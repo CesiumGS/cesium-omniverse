@@ -1,17 +1,7 @@
 #pragma once
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/usd/common.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <span>
 
@@ -32,14 +22,12 @@ class CesiumAssetRegistry;
 class CesiumIonSessionManager;
 class ISubsystem;
 class ILogger;
-class UsdManager;
 struct RenderStatistics;
 struct Viewport;
 
 class Context {
   public:
     Context(
-        const std::function<std::unique_ptr<UsdManager>(Context*)>& makeUsdManager,
         const std::function<std::unique_ptr<ISubsystem>(Context*)>& makeSubsystem,
         const std::shared_ptr<ILogger>& pLogger,
         const std::shared_ptr<CesiumAsync::ITaskProcessor>& pTaskProcessor,
@@ -62,21 +50,17 @@ class Context {
     [[nodiscard]] CesiumAssetRegistry& getAssetRegistry();
     [[nodiscard]] const CesiumIonSessionManager& getCesiumIonSessionManager() const;
     [[nodiscard]] CesiumIonSessionManager& getCesiumIonSessionManager();
-    [[nodiscard]] const UsdManager* getUsdManager() const;
-    [[nodiscard]] UsdManager* getUsdManager();
 
-    void clearStage();
-    void reloadStage();
+    void clear();
     void clearAccessorCache();
 
-    void onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles);
+    void onUpdateFrame();
 
     [[nodiscard]] RenderStatistics getRenderStatistics() const;
 
     [[nodiscard]] int64_t getContextId() const;
 
   private:
-    std::unique_ptr<UsdManager> _pUsdManager;
     std::shared_ptr<ISubsystem> _pSubsystem;
     std::shared_ptr<ILogger> _pLogger;
     std::shared_ptr<CesiumAsync::ITaskProcessor> _pTaskProcessor;

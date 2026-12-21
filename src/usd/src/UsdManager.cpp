@@ -25,13 +25,20 @@ UsdManager::UsdManager(Context* pContext)
     , _pAssetRegistry(std::make_unique<UsdAssetRegistry>(pContext, this))
     , _pUsdNotificationHandler(std::make_unique<UsdNotificationHandler>(pContext, this)) {}
 
-UsdManager::~UsdManager() = default;
+UsdManager::~UsdManager() {
+    clearStage();
+}
 
-void UsdManager::clear() {
+void UsdManager::clearStage() {
+    _pContext->clear();
     _pUsdNotificationHandler->clear();
     _pAssetRegistry->clear();
 }
-void UsdManager::reload() {
+
+void UsdManager::reloadStage() {
+    // Clear the stage
+    clearStage();
+
     // Populate the asset registry from prims already on the stage
     _pUsdNotificationHandler->onStageLoaded();
 
@@ -63,7 +70,7 @@ void UsdManager::onUsdStageChanged(int64_t usdStageId) {
     _usdStageId = 0;
 
     // Now it's safe to clear anything else that references the old stage
-    _pContext->clearStage();
+    clearStage();
 
     if (usdStageId > 0) {
         _pUsdStage =
@@ -73,11 +80,12 @@ void UsdManager::onUsdStageChanged(int64_t usdStageId) {
 
         _usdStageId = usdStageId;
 
-        _pContext->reloadStage();
+        reloadStage();
     }
 }
 
 void UsdManager::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
+    _pContext->onUpdateFrame();
     _pUsdNotificationHandler->onUpdateFrame();
     _pAssetRegistry->onUpdateFrame(viewports, waitForLoadingTiles);
 }

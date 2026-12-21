@@ -41,7 +41,7 @@ using namespace cesium::omniverse::UsdUtil;
 
 const UsdManager* pUsdManager;
 
-void setUpUsdUtilTests(cesium::omniverse::Context* context, const pxr::SdfPath& rootPath) {
+void setUpUsdUtilTests(const UsdManager* usdManager, const pxr::SdfPath& rootPath) {
     // might as well name the prims after the function as well, to ensure uniqueness and clarity
     defineCesiumDataPath = rootPath.AppendChild(pxr::TfToken("defineCesiumData"));
     defineCesiumGeoreferencePath = rootPath.AppendChild(pxr::TfToken("defineCesiumGeoreference"));
@@ -49,7 +49,7 @@ void setUpUsdUtilTests(cesium::omniverse::Context* context, const pxr::SdfPath& 
     defineCesiumTilesetPath = rootPath.AppendChild(pxr::TfToken("defineCesiumTileset"));
     defineGlobeAnchorPath = rootPath.AppendChild(pxr::TfToken("defineGlobeAnchor"));
 
-    pUsdManager = context->getUsdManager();
+    pUsdManager = usdManager;
 
     defineCesiumData(pUsdManager->getUsdStage(), defineCesiumDataPath);
     defineCesiumGeoreference(pUsdManager->getUsdStage(), defineCesiumGeoreferencePath);

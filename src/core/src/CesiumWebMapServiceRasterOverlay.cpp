@@ -6,22 +6,11 @@
 
 #include <CesiumRasterOverlays/WebMapServiceRasterOverlay.h>
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <CesiumUsdSchemas/webMapServiceRasterOverlay.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 namespace cesium::omniverse {
 
 CesiumWebMapServiceRasterOverlay::CesiumWebMapServiceRasterOverlay(
     Context* pContext,
-    const pxr::SdfPath& path,
+    const std::string& path,
     const std::string& name,
     const std::string& baseUrl,
     const CesiumRasterOverlays::WebMapServiceRasterOverlayOptions& wmsOptions,

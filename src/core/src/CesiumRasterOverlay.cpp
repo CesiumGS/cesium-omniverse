@@ -1,19 +1,17 @@
 #include "cesium/omniverse/CesiumRasterOverlay.h"
 
 #include "cesium/omniverse/Context.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
 
 #include <CesiumRasterOverlays/RasterOverlay.h>
-#include <CesiumUsdSchemas/rasterOverlay.h>
 
 namespace cesium::omniverse {
 
-CesiumRasterOverlay::CesiumRasterOverlay(Context* pContext, const pxr::SdfPath& path, const std::string& name)
+CesiumRasterOverlay::CesiumRasterOverlay(Context* pContext, const std::string& path, const std::string& name)
     : _pContext(pContext)
     , _path(path)
     , _name(name) {}
 
-const pxr::SdfPath& CesiumRasterOverlay::getPath() const {
+const std::string& CesiumRasterOverlay::getPath() const {
     return _path;
 }
 

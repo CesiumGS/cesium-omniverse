@@ -7,22 +7,11 @@
 #include <CesiumGeospatial/Ellipsoid.h>
 #include <CesiumRasterOverlays/TileMapServiceRasterOverlay.h>
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <CesiumUsdSchemas/tileMapServiceRasterOverlay.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 namespace cesium::omniverse {
 
 CesiumTileMapServiceRasterOverlay::CesiumTileMapServiceRasterOverlay(
     Context* pContext,
-    const pxr::SdfPath& path,
+    const std::string& path,
     const std::string& name,
     const std::string& url,
     const CesiumRasterOverlays::TileMapServiceRasterOverlayOptions& tmsOptions,

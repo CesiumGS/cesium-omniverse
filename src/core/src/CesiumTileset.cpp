@@ -8,14 +8,6 @@
 #include "cesium/omniverse/ISubsystem.h"
 #include "cesium/omniverse/SubsystemPrepareRendererResources.h"
 #include "cesium/omniverse/TilesetStatistics.h"
-#include "cesium/omniverse/UsdAssetRegistry.h"
-#include "cesium/omniverse/UsdCartographicPolygon.h"
-#include "cesium/omniverse/UsdGeoreference.h"
-#include "cesium/omniverse/UsdGlobeAnchor.h"
-#include "cesium/omniverse/UsdIonServer.h"
-#include "cesium/omniverse/UsdPolygonRasterOverlay.h"
-#include "cesium/omniverse/UsdRasterOverlay.h"
-#include "cesium/omniverse/UsdUtil.h"
 #include "cesium/omniverse/Viewport.h"
 
 #include <Cesium3DTilesSelection/ITileExcluder.h>
@@ -32,27 +24,11 @@
 #include <CesiumGeospatial/Ellipsoid.h>
 #include <CesiumIonClient/Token.h>
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <CesiumUsdSchemas/rasterOverlay.h>
-#include <CesiumUsdSchemas/tileset.h>
-#include <pxr/usd/usd/prim.h>
-#include <pxr/usd/usd/stage.h>
-#include <pxr/usd/usdGeom/boundable.h>
-#include <pxr/usd/usdShade/materialBindingAPI.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 namespace cesium::omniverse {
 
 CesiumTileset::CesiumTileset(
     Context* pContext,
-    const pxr::SdfPath& path,
+    const std::string& path,
     const std::string& name,
     int64_t tilesetId,
     TilesetSourceType sourceType,
@@ -60,7 +36,7 @@ CesiumTileset::CesiumTileset(
     int64_t ionAssetId,
     const CesiumIonClient::Token& ionAccessToken,
     const std::string& ionApiUrl,
-    const std::vector<pxr::SdfPath>& rasterOverlayPaths,
+    const std::vector<std::string>& rasterOverlayPaths,
     const CesiumGeospatial::Ellipsoid& ellipsoid,
     const Cesium3DTilesSelection::TilesetOptions& tilesetOptions)
     : _pContext(pContext)
@@ -81,7 +57,7 @@ CesiumTileset::~CesiumTileset() {
     destroyNativeTileset();
 }
 
-const pxr::SdfPath& CesiumTileset::getPath() const {
+const std::string& CesiumTileset::getPath() const {
     return _path;
 }
 
@@ -118,7 +94,7 @@ void CesiumTileset::reset(
     int64_t ionAssetId,
     const CesiumIonClient::Token& ionAccessToken,
     const std::string& ionApiUrl,
-    const std::vector<pxr::SdfPath>& rasterOverlayPaths,
+    const std::vector<std::string>& rasterOverlayPaths,
     const CesiumGeospatial::Ellipsoid& ellipsoid,
     const Cesium3DTilesSelection::TilesetOptions& tilesetOptions) {
     _sourceType = sourceType;
@@ -212,11 +188,11 @@ Cesium3DTilesSelection::Tileset& CesiumTileset::getNativeTileset() {
     return *_pTileset;
 }
 
-std::vector<pxr::SdfPath> CesiumTileset::getRasterOverlayPaths() const {
+std::vector<std::string> CesiumTileset::getRasterOverlayPaths() const {
     return _rasterOverlayPaths;
 }
 
-pxr::SdfPath CesiumTileset::getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay) {
+std::string CesiumTileset::getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay) {
     const auto rasterOverlayPaths = getRasterOverlayPaths();
 
     for (const auto& rasterOverlayPath : rasterOverlayPaths) {
@@ -237,7 +213,7 @@ double CesiumTileset::getPointSize() const {
     return _pointSize;
 }
 
-const pxr::SdfPath& CesiumTileset::getMaterialPath() const {
+const std::string& CesiumTileset::getMaterialPath() const {
     return _materialPath;
 }
 
@@ -285,7 +261,7 @@ void CesiumTileset::setPointSize(double pointSize, bool deferReload) {
     }
 }
 
-void CesiumTileset::setMaterialPath(const pxr::SdfPath& materialPath, bool deferReload) {
+void CesiumTileset::setMaterialPath(const std::string& materialPath, bool deferReload) {
     _materialPath = materialPath;
 
     if (!deferReload) {
@@ -303,7 +279,7 @@ void CesiumTileset::updateRasterOverlayAlpha(uint64_t rasterOverlayIndex, double
     _pContext->getSubsystem().updateRasterOverlayAlpha(*_pTileset, rasterOverlayIndex, alpha);
 }
 
-void CesiumTileset::updateShaderInput(const pxr::SdfPath& shaderPath, const pxr::TfToken& attributeName) {
+void CesiumTileset::updateShaderInput(const std::string& shaderPath, const std::string& attributeName) {
     _pContext->getSubsystem().updateShaderInput(*_pTileset, shaderPath, attributeName);
 }
 

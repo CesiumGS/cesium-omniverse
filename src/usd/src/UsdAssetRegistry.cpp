@@ -34,7 +34,7 @@ UsdAssetRegistry::~UsdAssetRegistry() = default;
 
 void UsdAssetRegistry::onUpdateFrame(const std::span<const Viewport>& viewports, bool waitForLoadingTiles) {
     for (const auto& pTileset : _tilesets) {
-        CesiumTileset* pCesiumTileset = _pContext->getAssetRegistry().getTileset(pTileset->getPath());
+        CesiumTileset* pCesiumTileset = _pContext->getAssetRegistry().getTileset(pTileset->getPath().GetString());
 
         if (pCesiumTileset) {
             const auto& nativeTileset = pCesiumTileset->getNativeTileset();

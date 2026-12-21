@@ -102,22 +102,23 @@ KitSubsystem::createPrepareRendererResources(CesiumTileset* pTileset) {
     return std::make_shared<FabricPrepareRenderResources>(_pContext, this, pTileset);
 }
 
-bool KitSubsystem::materialHasCesiumNodes(const pxr::SdfPath& materialPath) const {
-    const auto materialPathFabric = FabricUtil::toFabricPath(materialPath);
+bool KitSubsystem::materialHasCesiumNodes(const std::string& materialPath) const {
+    const auto materialPathFabric = FabricUtil::toFabricPath(pxr::SdfPath(materialPath));
     return FabricUtil::materialHasCesiumNodes(getFabricStage(), materialPathFabric);
 }
 
-bool KitSubsystem::isShaderConnectedToMaterial(const pxr::SdfPath& materialPath, const pxr::SdfPath& shaderPath) const {
-    const auto materialPathFabric = FabricUtil::toFabricPath(materialPath);
-    const auto shaderPathFabric = FabricUtil::toFabricPath(shaderPath);
+bool KitSubsystem::isShaderConnectedToMaterial(const std::string& materialPath, const std::string& shaderPath) const {
+    const auto materialPathFabric = FabricUtil::toFabricPath(pxr::SdfPath(materialPath));
+    const auto shaderPathFabric = FabricUtil::toFabricPath(pxr::SdfPath(shaderPath));
     return FabricUtil::isShaderConnectedToMaterial(getFabricStage(), materialPathFabric, shaderPathFabric);
 }
 
 void KitSubsystem::updateShaderInput(
-    const pxr::SdfPath& materialPath,
-    const pxr::SdfPath& shaderPath,
-    const pxr::TfToken& property) const {
-    getFabricResourceManager().updateShaderInput(materialPath, shaderPath, property);
+    const std::string& materialPath,
+    const std::string& shaderPath,
+    const std::string& property) const {
+    getFabricResourceManager().updateShaderInput(
+        pxr::SdfPath(materialPath), pxr::SdfPath(shaderPath), pxr::TfToken(property));
 }
 
 void KitSubsystem::updateRasterOverlayAlpha(
@@ -140,11 +141,11 @@ void KitSubsystem::updateDisplayColorAndOpacity(
 
 void KitSubsystem::updateShaderInput(
     const Cesium3DTilesSelection::Tileset& tileset,
-    const pxr::SdfPath& shaderPath,
-    const pxr::TfToken& attributeName) const {
+    const std::string& shaderPath,
+    const std::string& attributeName) const {
     forEachFabricMaterial(tileset, [&shaderPath, &attributeName](FabricMaterial& fabricMaterial) {
         fabricMaterial.updateShaderInput(
-            FabricUtil::toFabricPath(shaderPath), FabricUtil::toFabricToken(attributeName));
+            FabricUtil::toFabricPath(pxr::SdfPath(shaderPath)), FabricUtil::toFabricToken(pxr::TfToken(attributeName)));
     });
 }
 
@@ -162,11 +163,11 @@ uint64_t KitSubsystem::getMaxCacheItems() const {
 }
 
 void KitSubsystem::tilesetInvalidToken(
-    const pxr::SdfPath& path,
+    const std::string& path,
     int64_t ionAssetId,
     const std::string& name,
     const std::string& errorMessage) const {
-    _pKitBroadcast->showTroubleshooter(path, ionAssetId, name, 0, "", errorMessage);
+    _pKitBroadcast->showTroubleshooter(pxr::SdfPath(path), ionAssetId, name, 0, "", errorMessage);
 }
 
 void KitSubsystem::rasterOverlayInvalidToken(
@@ -176,8 +177,8 @@ void KitSubsystem::rasterOverlayInvalidToken(
     _pKitBroadcast->showTroubleshooter({}, 0, "", ionAssetId, name, errorMessage);
 }
 
-void KitSubsystem::tilesetLoaded(const pxr::SdfPath& path) const {
-    _pKitBroadcast->tilesetLoaded(path);
+void KitSubsystem::tilesetLoaded(const std::string& path) const {
+    _pKitBroadcast->tilesetLoaded(pxr::SdfPath(path));
 }
 
 std::vector<AccessToken> KitSubsystem::getAccessTokens() const {

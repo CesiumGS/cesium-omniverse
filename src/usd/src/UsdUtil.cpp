@@ -821,4 +821,15 @@ bool getDebugDisableGeoreferencing(const UsdManager& usdManager) {
     return pData->getDebugDisableGeoreferencing();
 }
 
+std::vector<std::string> convertPathsToStrings(const std::vector<pxr::SdfPath>& paths) {
+    std::vector<std::string> strings;
+    strings.reserve(paths.size());
+
+    for (const auto& path : paths) {
+        strings.push_back(path.GetString());
+    }
+
+    return strings;
+}
+
 } // namespace cesium::omniverse::UsdUtil

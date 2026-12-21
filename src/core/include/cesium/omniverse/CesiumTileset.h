@@ -10,17 +10,6 @@
 #include <CesiumRasterOverlays/RasterOverlay.h>
 #include <glm/glm.hpp>
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/sdf/path.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
 namespace Cesium3DTilesSelection {
 class RasterizedPolygonsTileExcluder;
 class Tileset;
@@ -48,7 +37,7 @@ class CesiumTileset {
   public:
     CesiumTileset(
         Context* pContext,
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         int64_t tilesetId,
         TilesetSourceType sourceType,
@@ -56,7 +45,7 @@ class CesiumTileset {
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,
         const std::string& ionApiUrl,
-        const std::vector<pxr::SdfPath>& rasterOverlayPaths,
+        const std::vector<std::string>& rasterOverlayPaths,
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const Cesium3DTilesSelection::TilesetOptions& tilesetOptions);
     ~CesiumTileset();
@@ -65,7 +54,7 @@ class CesiumTileset {
     CesiumTileset(CesiumTileset&&) noexcept = default;
     CesiumTileset& operator=(CesiumTileset&&) noexcept = default;
 
-    [[nodiscard]] const pxr::SdfPath& getPath() const;
+    [[nodiscard]] const std::string& getPath() const;
     [[nodiscard]] const std::string& getName() const;
     [[nodiscard]] int64_t getTilesetId() const;
     [[nodiscard]] TilesetStatistics getStatistics() const;
@@ -76,7 +65,7 @@ class CesiumTileset {
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,
         const std::string& ionApiUrl,
-        const std::vector<pxr::SdfPath>& rasterOverlayPaths,
+        const std::vector<std::string>& rasterOverlayPaths,
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const Cesium3DTilesSelection::TilesetOptions& tilesetOptions);
 
@@ -85,12 +74,12 @@ class CesiumTileset {
     const Cesium3DTilesSelection::Tileset& getNativeTileset() const;
     Cesium3DTilesSelection::Tileset& getNativeTileset();
 
-    std::vector<pxr::SdfPath> getRasterOverlayPaths() const;
-    pxr::SdfPath getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay);
+    std::vector<std::string> getRasterOverlayPaths() const;
+    std::string getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay);
 
     bool getSmoothNormals() const;
     double getPointSize() const;
-    const pxr::SdfPath& getMaterialPath() const;
+    const std::string& getMaterialPath() const;
     const glm::dvec3& getDisplayColor() const;
     double getDisplayOpacity() const;
     const glm::dmat4& getEcefToPrimWorldTransform() const;
@@ -100,11 +89,11 @@ class CesiumTileset {
     void setSmoothNormals(bool smoothNormals, bool deferReload);
     void setShowCreditsOnScreen(bool showCreditsOnScreen, bool deferReload);
     void setPointSize(double pointSize, bool deferReload);
-    void setMaterialPath(const pxr::SdfPath& materialPath, bool deferReload);
+    void setMaterialPath(const std::string& materialPath, bool deferReload);
     void setDisplayColorAndOpacity(const glm::dvec3& displayColor, double displayOpacity);
 
     void updateRasterOverlayAlpha(uint64_t rasterOverlayIndex, double alpha);
-    void updateShaderInput(const pxr::SdfPath& shaderPath, const pxr::TfToken& attributeName);
+    void updateShaderInput(const std::string& shaderPath, const std::string& attributeName);
     void updateTransform(const glm::dmat4& ecefToPrimWorldTransform);
 
     void onUpdateFrame(const std::vector<Cesium3DTilesSelection::ViewState>& viewStates, bool waitForLoadingTiles);
@@ -120,7 +109,7 @@ class CesiumTileset {
     const Cesium3DTilesSelection::ViewUpdateResult* _pViewUpdateResult;
 
     Context* _pContext;
-    pxr::SdfPath _path;
+    std::string _path;
     std::string _name;
     int64_t _tilesetId;
 
@@ -129,14 +118,14 @@ class CesiumTileset {
     int64_t _ionAssetId;
     CesiumIonClient::Token _ionAccessToken;
     std::string _ionApiUrl;
-    std::vector<pxr::SdfPath> _rasterOverlayPaths;
+    std::vector<std::string> _rasterOverlayPaths;
     CesiumGeospatial::Ellipsoid _ellipsoid;
 
     bool _visible{true};
     bool _suspendUpdate{false};
     bool _smoothNormals{false};
     double _pointSize{1.0};
-    pxr::SdfPath _materialPath;
+    std::string _materialPath;
     glm::dvec3 _displayColor{1.0};
     double _displayOpacity{1.0};
 

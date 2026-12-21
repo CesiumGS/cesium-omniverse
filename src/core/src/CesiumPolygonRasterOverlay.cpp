@@ -3,23 +3,18 @@
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
-#include "cesium/omniverse/UsdCartographicPolygon.h"
-#include "cesium/omniverse/UsdGeoreference.h"
-#include "cesium/omniverse/UsdGlobeAnchor.h"
-#include "cesium/omniverse/UsdUtil.h"
 
 #include <CesiumGeospatial/CartographicPolygon.h>
 #include <CesiumGeospatial/Ellipsoid.h>
 #include <CesiumGeospatial/GlobeAnchor.h>
 #include <CesiumRasterOverlays/RasterOverlay.h>
 #include <CesiumRasterOverlays/RasterizedPolygonsOverlay.h>
-#include <CesiumUsdSchemas/polygonRasterOverlay.h>
 
 namespace cesium::omniverse {
 
 CesiumPolygonRasterOverlay::CesiumPolygonRasterOverlay(
     Context* pContext,
-    const pxr::SdfPath& path,
+    const std::string& path,
     const std::string& name,
     const std::vector<CesiumGeospatial::CartographicPolygon>& polygons,
     bool invertSelection,

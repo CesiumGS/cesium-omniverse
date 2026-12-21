@@ -14,7 +14,7 @@ class CesiumIonRasterOverlay final : public CesiumRasterOverlay {
   public:
     CesiumIonRasterOverlay(
         Context* pContext,
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,

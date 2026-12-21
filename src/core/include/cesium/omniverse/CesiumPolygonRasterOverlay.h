@@ -13,7 +13,7 @@ class CesiumPolygonRasterOverlay final : public CesiumRasterOverlay {
   public:
     CesiumPolygonRasterOverlay(
         Context* pContext,
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         const std::vector<CesiumGeospatial::CartographicPolygon>& polygons,
         bool invertSelection,

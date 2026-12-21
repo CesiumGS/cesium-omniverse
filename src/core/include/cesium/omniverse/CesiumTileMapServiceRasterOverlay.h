@@ -13,7 +13,7 @@ class CesiumTileMapServiceRasterOverlay final : public CesiumRasterOverlay {
   public:
     CesiumTileMapServiceRasterOverlay(
         Context* pContext,
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         const std::string& url,
         const CesiumRasterOverlays::TileMapServiceRasterOverlayOptions& tmsOptions,

@@ -58,7 +58,7 @@ class TilesetLoadListener final : public carb::events::IEventListener {
     };
 };
 
-void setUpTilesetTests(Context* pContext, const pxr::SdfPath& rootPath) {
+void setUpTilesetTests(UsdManager* pUsdManager, const pxr::SdfPath& rootPath) {
     // Create a listener for tileset load events
     auto app = carb::getCachedInterface<omni::kit::IApp>();
     auto bus = app->getMessageBusEventStream();
@@ -68,9 +68,8 @@ void setUpTilesetTests(Context* pContext, const pxr::SdfPath& rootPath) {
         bus->createSubscriptionToPushByType(tilesetLoadedEvent, tilesetLoadListener.get(), carb::events::kDefaultOrder);
 
     // Load a local test tileset
-    endToEndTilesetPath =
-        UsdUtil::makeUniquePath(pContext->getUsdManager()->getUsdStage(), rootPath, "endToEndTileset");
-    auto endToEndTileset = UsdUtil::defineCesiumTileset(pContext->getUsdManager()->getUsdStage(), endToEndTilesetPath);
+    endToEndTilesetPath = UsdUtil::makeUniquePath(pUsdManager->getUsdStage(), rootPath, "endToEndTileset");
+    auto endToEndTileset = UsdUtil::defineCesiumTileset(pUsdManager->getUsdStage(), endToEndTilesetPath);
     std::string tilesetFilePath = "file://" TEST_WORKING_DIRECTORY "/tests/testAssets/tilesets/Tileset/tileset.json";
 
     endToEndTileset.GetSourceTypeAttr().Set(pxr::TfToken("url"));

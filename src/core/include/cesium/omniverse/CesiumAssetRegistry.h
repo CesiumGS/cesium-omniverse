@@ -2,17 +2,8 @@
 
 #include "cesium/omniverse/TilesetSourceType.h"
 
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
-#endif
-
-#include <pxr/usd/usd/common.h>
-
-#ifdef CESIUM_OMNI_MSVC
-#pragma warning(pop)
-#endif
-
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace Cesium3DTilesSelection {
@@ -58,26 +49,26 @@ class CesiumAssetRegistry {
     CesiumAssetRegistry& operator=(CesiumAssetRegistry&&) noexcept = delete;
 
     CesiumTileset& addTileset(
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         TilesetSourceType sourceType,
         const std::string& url,
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,
         const std::string& ionApiUrl,
-        const std::vector<pxr::SdfPath>& rasterOverlayPaths,
+        const std::vector<std::string>& rasterOverlayPaths,
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const Cesium3DTilesSelection::TilesetOptions& tilesetOptions);
 
-    void removeTileset(const pxr::SdfPath& path);
+    void removeTileset(const std::string& path);
 
-    [[nodiscard]] CesiumTileset* getTileset(const pxr::SdfPath& path) const;
+    [[nodiscard]] CesiumTileset* getTileset(const std::string& path) const;
     [[nodiscard]] const std::vector<std::unique_ptr<CesiumTileset>>& getTilesets() const;
 
-    [[nodiscard]] CesiumRasterOverlay* getRasterOverlay(const pxr::SdfPath& path) const;
+    [[nodiscard]] CesiumRasterOverlay* getRasterOverlay(const std::string& path) const;
 
     CesiumIonRasterOverlay& addIonRasterOverlay(
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         int64_t ionAssetId,
         const CesiumIonClient::Token& ionAccessToken,
@@ -85,12 +76,12 @@ class CesiumAssetRegistry {
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const CesiumRasterOverlays::RasterOverlayOptions& rasterOverlayOptions);
 
-    void removeIonRasterOverlay(const pxr::SdfPath& path);
+    void removeIonRasterOverlay(const std::string& path);
 
-    [[nodiscard]] CesiumIonRasterOverlay* getIonRasterOverlay(const pxr::SdfPath& path) const;
+    [[nodiscard]] CesiumIonRasterOverlay* getIonRasterOverlay(const std::string& path) const;
 
     CesiumPolygonRasterOverlay& addPolygonRasterOverlay(
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         const std::vector<CesiumGeospatial::CartographicPolygon>& polygons,
         bool invertSelection,
@@ -98,46 +89,46 @@ class CesiumAssetRegistry {
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const CesiumRasterOverlays::RasterOverlayOptions& rasterOverlayOptions);
 
-    void removePolygonRasterOverlay(const pxr::SdfPath& path);
+    void removePolygonRasterOverlay(const std::string& path);
 
-    [[nodiscard]] CesiumPolygonRasterOverlay* getPolygonRasterOverlay(const pxr::SdfPath& path) const;
+    [[nodiscard]] CesiumPolygonRasterOverlay* getPolygonRasterOverlay(const std::string& path) const;
 
     CesiumWebMapServiceRasterOverlay& addWebMapServiceRasterOverlay(
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         const std::string& baseUrl,
         const CesiumRasterOverlays::WebMapServiceRasterOverlayOptions& wmsOptions,
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const CesiumRasterOverlays::RasterOverlayOptions& rasterOverlayOptions);
 
-    void removeWebMapServiceRasterOverlay(const pxr::SdfPath& path);
+    void removeWebMapServiceRasterOverlay(const std::string& path);
 
-    [[nodiscard]] CesiumWebMapServiceRasterOverlay* getWebMapServiceRasterOverlay(const pxr::SdfPath& path) const;
+    [[nodiscard]] CesiumWebMapServiceRasterOverlay* getWebMapServiceRasterOverlay(const std::string& path) const;
 
     CesiumTileMapServiceRasterOverlay& addTileMapServiceRasterOverlay(
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         const std::string& url,
         const CesiumRasterOverlays::TileMapServiceRasterOverlayOptions& tmsOptions,
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const CesiumRasterOverlays::RasterOverlayOptions& rasterOverlayOptions);
 
-    void removeTileMapServiceRasterOverlay(const pxr::SdfPath& path);
+    void removeTileMapServiceRasterOverlay(const std::string& path);
 
-    [[nodiscard]] CesiumTileMapServiceRasterOverlay* getTileMapServiceRasterOverlay(const pxr::SdfPath& path) const;
+    [[nodiscard]] CesiumTileMapServiceRasterOverlay* getTileMapServiceRasterOverlay(const std::string& path) const;
 
     CesiumWebMapTileServiceRasterOverlay& addWebMapTileServiceRasterOverlay(
-        const pxr::SdfPath& path,
+        const std::string& path,
         const std::string& name,
         const std::string& url,
         const CesiumRasterOverlays::WebMapTileServiceRasterOverlayOptions& wmtsOptions,
         const CesiumGeospatial::Ellipsoid& ellipsoid,
         const CesiumRasterOverlays::RasterOverlayOptions& rasterOverlayOptions);
 
-    void removeWebMapTileServiceRasterOverlay(const pxr::SdfPath& path);
+    void removeWebMapTileServiceRasterOverlay(const std::string& path);
 
     [[nodiscard]] CesiumWebMapTileServiceRasterOverlay*
-    getWebMapTileServiceRasterOverlay(const pxr::SdfPath& path) const;
+    getWebMapTileServiceRasterOverlay(const std::string& path) const;
 
     void clear();
 

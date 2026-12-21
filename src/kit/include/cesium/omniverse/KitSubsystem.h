@@ -36,13 +36,13 @@ class KitSubsystem final : public ISubsystem {
     [[nodiscard]] std::string printStage() const override;
     [[nodiscard]] std::shared_ptr<SubsystemPrepareRendererResources>
     createPrepareRendererResources(CesiumTileset* pTileset) override;
-    [[nodiscard]] bool materialHasCesiumNodes(const pxr::SdfPath& materialPath) const override;
+    [[nodiscard]] bool materialHasCesiumNodes(const std::string& materialPath) const override;
     [[nodiscard]] bool
-    isShaderConnectedToMaterial(const pxr::SdfPath& materialPath, const pxr::SdfPath& shaderPath) const override;
+    isShaderConnectedToMaterial(const std::string& materialPath, const std::string& shaderPath) const override;
     void updateShaderInput(
-        const pxr::SdfPath& materialPath,
-        const pxr::SdfPath& shaderPath,
-        const pxr::TfToken& property) const override;
+        const std::string& materialPath,
+        const std::string& shaderPath,
+        const std::string& property) const override;
     void updateRasterOverlayAlpha(
         const Cesium3DTilesSelection::Tileset& tileset,
         uint64_t rasterOverlayIndex,
@@ -53,20 +53,20 @@ class KitSubsystem final : public ISubsystem {
         double displayOpacity) const override;
     void updateShaderInput(
         const Cesium3DTilesSelection::Tileset& tileset,
-        const pxr::SdfPath& shaderPath,
-        const pxr::TfToken& attributeName) const override;
+        const std::string& shaderPath,
+        const std::string& attributeName) const override;
     void setContentVisiblity(void* pRenderResources, bool visible) const override;
     [[nodiscard]] uint64_t getMaxCacheItems() const override;
 
     // Cesium ion related notifications
     void tilesetInvalidToken(
-        const pxr::SdfPath& path,
+        const std::string& path,
         int64_t ionAssetId,
         const std::string& name,
         const std::string& errorMessage) const override;
     void rasterOverlayInvalidToken(int64_t ionAssetId, const std::string& name, const std::string& errorMessage)
         const override;
-    void tilesetLoaded(const pxr::SdfPath& path) const override;
+    void tilesetLoaded(const std::string& path) const override;
     [[nodiscard]] std::vector<AccessToken> getAccessTokens() const override;
     void setAccessToken(const AccessToken& accessToken) const override;
     void removeAccessToken(const std::string& ionApiUrl) const override;

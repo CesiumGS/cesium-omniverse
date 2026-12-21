@@ -30,6 +30,9 @@ class UsdManager {
     UsdManager(UsdManager&&) noexcept = delete;
     UsdManager& operator=(UsdManager&&) noexcept = delete;
 
+    void clearStage();
+    void reloadStage();
+
     void clear();
     void reload();
     void onUsdStageChanged(int64_t usdStageId);

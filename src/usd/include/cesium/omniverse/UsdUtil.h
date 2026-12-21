@@ -183,4 +183,6 @@ std::optional<TranslateRotateScaleOps> getOrCreateTranslateRotateScaleOps(const 
 
 bool getDebugDisableGeoreferencing(const UsdManager& usdManager);
 
+std::vector<std::string> convertPathsToStrings(const std::vector<pxr::SdfPath>& paths);
+
 }; // namespace cesium::omniverse::UsdUtil

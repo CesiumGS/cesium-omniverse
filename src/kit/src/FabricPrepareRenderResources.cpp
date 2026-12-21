@@ -118,7 +118,7 @@ std::vector<FabricMesh> acquireFabricMeshes(
         const auto featuresInfo = GltfUtil::getFeaturesInfo(model, primitive);
 
         const auto shouldAcquireMaterial = fabricResourceManager.shouldAcquireMaterial(
-            primitive, rasterOverlaysInfo.overlayRenderMethods.size() > 0, tilesetMaterialPath);
+            primitive, rasterOverlaysInfo.overlayRenderMethods.size() > 0, pxr::SdfPath(tilesetMaterialPath));
 
         fabricMesh.materialInfo = materialInfo;
         fabricMesh.featuresInfo = featuresInfo;
@@ -134,7 +134,7 @@ std::vector<FabricMesh> acquireFabricMeshes(
                 featuresInfo,
                 rasterOverlaysInfo,
                 tileset.getTilesetId(),
-                tilesetMaterialPath);
+                pxr::SdfPath(tilesetMaterialPath));
         }
 
         if (materialInfo.baseColorTexture.has_value()) {
@@ -293,8 +293,8 @@ void setFabricMeshes(
                 fabricMesh.propertyTextureIndexMapping);
 
             pGeometry->setMaterial(pMaterial->getPath());
-        } else if (!tilesetMaterialPath.IsEmpty()) {
-            pGeometry->setMaterial(FabricUtil::toFabricPath(tilesetMaterialPath));
+        } else if (!tilesetMaterialPath.empty()) {
+            pGeometry->setMaterial(FabricUtil::toFabricPath(pxr::SdfPath(tilesetMaterialPath)));
         }
     }
 }
@@ -538,7 +538,7 @@ void FabricPrepareRenderResources::attachRasterInMainThread(
 
     const auto rasterOverlayPath = _pTileset->getRasterOverlayPathIfExists(rasterTile.getOverlay());
 
-    if (rasterOverlayPath.IsEmpty()) {
+    if (rasterOverlayPath.empty()) {
         return;
     }
 
@@ -600,7 +600,7 @@ void FabricPrepareRenderResources::detachRasterInMainThread(
 
     const auto rasterOverlayPath = _pTileset->getRasterOverlayPathIfExists(rasterTile.getOverlay());
 
-    if (rasterOverlayPath.IsEmpty()) {
+    if (rasterOverlayPath.empty()) {
         return;
     }
 

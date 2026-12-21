@@ -50,29 +50,26 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
         const auto cesiumMdlPath = std::filesystem::path(cesiumExtensionLocation) / "mdl" / "cesium.mdl";
         const auto cesiumCacheDirectory = KitUtil::getCesiumCacheDirectory();
 
-        const auto makeUsdManager = [](Context* context) { return std::make_unique<UsdManager>(context); };
-        const auto makeSubsystem = [&cesiumMdlPath](Context* context) {
-            return std::make_unique<KitSubsystem>(context, context->getUsdManager(), cesiumMdlPath);
+        const auto makeSubsystem = [this, &cesiumMdlPath](Context* pContext) {
+            _pUsdManager = std::make_unique<UsdManager>(pContext);
+            return std::make_unique<KitSubsystem>(pContext, _pUsdManager.get(), cesiumMdlPath);
         };
 
         const auto pLogger = std::make_shared<KitLogger>();
         const auto pTaskProcessor = std::make_shared<UsdTaskProcessor>();
 
-        _pContext =
-            std::make_unique<Context>(makeUsdManager, makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
-
+        _pContext = std::make_unique<Context>(makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
         _pKitSubsystem = &static_cast<KitSubsystem&>(_pContext->getSubsystem());
-        _pUsdManager = _pContext->getUsdManager();
     }
 
     void onShutdown() noexcept override {
+        _pUsdManager = nullptr;
         _pContext = nullptr;
         _pKitSubsystem = nullptr;
-        _pUsdManager = nullptr;
     }
 
     void reloadTileset(const char* tilesetPath) noexcept override {
-        const auto pTileset = _pContext->getAssetRegistry().getTileset(pxr::SdfPath(tilesetPath));
+        const auto pTileset = _pContext->getAssetRegistry().getTileset(tilesetPath);
 
         if (pTileset) {
             pTileset->reload();
@@ -81,7 +78,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
 
     void onUpdateFrame(const ViewportApi* viewports, uint64_t count, bool waitForLoadingTiles) noexcept override {
         const auto span = std::span<const Viewport>(reinterpret_cast<const Viewport*>(viewports), count);
-        _pContext->onUpdateFrame(span, waitForLoadingTiles);
+        _pUsdManager->onUpdateFrame(span, waitForLoadingTiles);
     }
 
     void onUsdStageChanged(long stageId) noexcept override {
@@ -188,7 +185,7 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
     std::string printFabricStage() noexcept override {
-        return _pContext->getSubsystem().printStage();
+        return _pKitSubsystem->printStage();
     }
 
     RenderStatistics getRenderStatistics() noexcept override {
@@ -227,9 +224,9 @@ class CesiumOmniversePlugin final : public ICesiumOmniverseInterface {
     }
 
   private:
+    std::unique_ptr<UsdManager> _pUsdManager;
     std::unique_ptr<Context> _pContext;
     KitSubsystem* _pKitSubsystem;
-    UsdManager* _pUsdManager;
 };
 } // namespace cesium::omniverse
 
