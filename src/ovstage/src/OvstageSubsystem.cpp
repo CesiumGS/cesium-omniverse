@@ -117,13 +117,9 @@ void OvstageSubsystem::setContentVisiblity(void* pRenderResources, bool visible)
     (void)visible;
 }
 
-std::shared_ptr<ILogger> OvstageSubsystem::getLogger() const {
-    return _pLogger;
-}
-
 uint64_t OvstageSubsystem::getMaxCacheItems() const {
-    // TODO
-    return 0;
+    // TODO: eventually may want to store this value in a settings file, see KitSettings::getMaxCacheItems
+    return 4096;
 }
 
 void OvstageSubsystem::tilesetInvalidToken(

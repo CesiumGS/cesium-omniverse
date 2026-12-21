@@ -9,7 +9,7 @@ setup_lib(
     TARGET_NAME
         CesiumOmniverseOvstage
     TYPE
-        SHARED
+        STATIC
     SOURCES
         ${SOURCES}
     INCLUDE_DIRS

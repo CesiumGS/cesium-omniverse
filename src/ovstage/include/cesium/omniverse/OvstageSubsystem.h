@@ -47,7 +47,6 @@ class OvstageSubsystem final : public ISubsystem {
         const pxr::SdfPath& shaderPath,
         const pxr::TfToken& attributeName) const override;
     void setContentVisiblity(void* pRenderResources, bool visible) const override;
-    [[nodiscard]] std::shared_ptr<ILogger> getLogger() const override;
     [[nodiscard]] uint64_t getMaxCacheItems() const override;
 
     // Cesium ion related notifications
