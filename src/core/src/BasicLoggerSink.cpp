@@ -28,6 +28,20 @@ BasicLoggerSink::BasicLoggerSink(BasicLogLevel logLevel)
 }
 
 void BasicLoggerSink::sink_it_(const spdlog::details::log_msg& msg) {
+    switch (_logLevel) {
+        case BasicLogLevel::VERBOSE:
+        case BasicLogLevel::INFO:
+        case BasicLogLevel::WARN:
+            std::cout << formatMessage(msg) << std::flush;
+            break;
+        case BasicLogLevel::ERROR:
+        case BasicLogLevel::FATAL:
+            std::cerr << formatMessage(msg) << std::flush;
+            break;
+        default:
+            break;
+    }
+
     std::cout << formatMessage(msg) << std::flush;
 }
 

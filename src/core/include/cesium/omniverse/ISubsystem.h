@@ -65,7 +65,6 @@ class ISubsystem {
         const pxr::SdfPath& shaderPath,
         const pxr::TfToken& attributeName) const = 0;
     virtual void setContentVisiblity(void* pRenderResources, bool visible) const = 0;
-    [[nodiscard]] virtual std::shared_ptr<ILogger> getLogger() const = 0;
     [[nodiscard]] virtual uint64_t getMaxCacheItems() const = 0;
 
     // Cesium ion related notifications

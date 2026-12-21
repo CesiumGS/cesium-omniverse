@@ -15,10 +15,12 @@
 #include <cesium/omniverse/ILogger.h>
 #include <cesium/omniverse/KitBroadcast.h>
 #include <cesium/omniverse/KitIonServerManager.h>
+#include <cesium/omniverse/KitLogger.h>
 #include <cesium/omniverse/KitSettings.h>
 #include <cesium/omniverse/KitSubsystem.h>
 #include <cesium/omniverse/KitUtil.h>
 #include <cesium/omniverse/UsdManager.h>
+#include <cesium/omniverse/UsdTaskProcessor.h>
 #include <cesium/omniverse/UsdUtil.h>
 #include <doctest/doctest.h>
 #include <omni/fabric/IFabric.h>
@@ -44,15 +46,19 @@ namespace cesium::omniverse::tests {
 class CesiumOmniverseCppTestsPlugin final : public ICesiumOmniverseCppTestsInterface {
   public:
     void onStartup(const char* cesiumExtensionLocation) noexcept override {
-        std::filesystem::path cesiumMdlPath = std::filesystem::path(cesiumExtensionLocation) / "mdl" / "cesium.mdl";
-        std::filesystem::path cesiumCacheDirectory = KitUtil::getCesiumCacheDirectory();
+        const auto cesiumMdlPath = std::filesystem::path(cesiumExtensionLocation) / "mdl" / "cesium.mdl";
+        const auto cesiumCacheDirectory = KitUtil::getCesiumCacheDirectory();
 
-        _pContext = std::make_unique<Context>(
-            [](Context* context) { return std::make_unique<UsdManager>(context); },
-            [&cesiumMdlPath](Context* context) {
-                return std::make_unique<KitSubsystem>(context, context->getUsdManager(), cesiumMdlPath);
-            },
-            cesiumCacheDirectory);
+        const auto makeUsdManager = [](Context* context) { return std::make_unique<UsdManager>(context); };
+        const auto makeSubsystem = [&cesiumMdlPath](Context* context) {
+            return std::make_unique<KitSubsystem>(context, context->getUsdManager(), cesiumMdlPath);
+        };
+
+        const auto pLogger = std::make_shared<KitLogger>();
+        const auto pTaskProcessor = std::make_shared<UsdTaskProcessor>();
+
+        _pContext =
+            std::make_unique<Context>(makeUsdManager, makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
     }
 
     void onShutdown() noexcept override {

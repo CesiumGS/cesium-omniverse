@@ -23,6 +23,7 @@ namespace CesiumAsync {
 class AsyncSystem;
 class IAssetAccessor;
 class ICacheDatabase;
+class ITaskProcessor;
 } // namespace CesiumAsync
 
 namespace cesium::omniverse {
@@ -31,7 +32,6 @@ class CesiumAssetRegistry;
 class CesiumIonSessionManager;
 class ISubsystem;
 class ILogger;
-class TaskProcessor;
 class UsdManager;
 struct RenderStatistics;
 struct Viewport;
@@ -41,6 +41,8 @@ class Context {
     Context(
         const std::function<std::unique_ptr<UsdManager>(Context*)>& makeUsdManager,
         const std::function<std::unique_ptr<ISubsystem>(Context*)>& makeSubsystem,
+        const std::shared_ptr<ILogger>& pLogger,
+        const std::shared_ptr<CesiumAsync::ITaskProcessor>& pTaskProcessor,
         const std::filesystem::path& cesiumCacheDirectory);
     ~Context();
     Context(const Context&) = delete;
@@ -50,7 +52,7 @@ class Context {
 
     [[nodiscard]] const ISubsystem& getSubsystem() const;
     [[nodiscard]] ISubsystem& getSubsystem();
-    [[nodiscard]] std::shared_ptr<TaskProcessor> getTaskProcessor() const;
+    [[nodiscard]] std::shared_ptr<CesiumAsync::ITaskProcessor> getTaskProcessor() const;
     [[nodiscard]] const CesiumAsync::AsyncSystem& getAsyncSystem() const;
     [[nodiscard]] CesiumAsync::AsyncSystem& getAsyncSystem();
     [[nodiscard]] std::shared_ptr<CesiumAsync::IAssetAccessor> getAssetAccessor() const;
@@ -76,7 +78,8 @@ class Context {
   private:
     std::unique_ptr<UsdManager> _pUsdManager;
     std::shared_ptr<ISubsystem> _pSubsystem;
-    std::shared_ptr<TaskProcessor> _pTaskProcessor;
+    std::shared_ptr<ILogger> _pLogger;
+    std::shared_ptr<CesiumAsync::ITaskProcessor> _pTaskProcessor;
     std::unique_ptr<CesiumAsync::AsyncSystem> _pAsyncSystem;
     std::shared_ptr<CesiumAsync::ICacheDatabase> _pCacheDatabase;
     std::shared_ptr<CesiumUtility::CreditSystem> _pCreditSystem;

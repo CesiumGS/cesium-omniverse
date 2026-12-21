@@ -8,10 +8,8 @@
 #include "cesium/omniverse/FabricRenderResources.h"
 #include "cesium/omniverse/FabricResourceManager.h"
 #include "cesium/omniverse/FabricUtil.h"
-#include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/KitBroadcast.h"
 #include "cesium/omniverse/KitIonServerManager.h"
-#include "cesium/omniverse/KitLogger.h"
 #include "cesium/omniverse/KitSettings.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
 
@@ -51,7 +49,6 @@ KitSubsystem::KitSubsystem(Context* pContext, UsdManager* pUsdManager, const std
     , _cesiumMdlPathToken(
           omni::fabric::Token::createImmortal(cesiumMdlPath.lexically_normal().generic_string().c_str()))
     , _pFabricResourceManager(std::make_unique<FabricResourceManager>(pContext, this))
-    , _pKitLogger(std::make_shared<KitLogger>())
     , _pKitSettings(std::make_unique<KitSettings>())
     , _pKitBroadcast(std::make_unique<KitBroadcast>())
     , _pKitIonServerManager(std::make_unique<KitIonServerManager>(pContext, pUsdManager, _pKitBroadcast.get())) {}
@@ -158,10 +155,6 @@ void KitSubsystem::setContentVisiblity(void* pRenderResources, bool visible) con
     for (const auto& fabricMesh : fabricRenderResources.fabricMeshes) {
         fabricMesh.pGeometry->setVisibility(visible);
     }
-}
-
-std::shared_ptr<ILogger> KitSubsystem::getLogger() const {
-    return _pKitLogger;
 }
 
 uint64_t KitSubsystem::getMaxCacheItems() const {

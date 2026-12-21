@@ -56,7 +56,6 @@ class KitSubsystem final : public ISubsystem {
         const pxr::SdfPath& shaderPath,
         const pxr::TfToken& attributeName) const override;
     void setContentVisiblity(void* pRenderResources, bool visible) const override;
-    [[nodiscard]] std::shared_ptr<ILogger> getLogger() const override;
     [[nodiscard]] uint64_t getMaxCacheItems() const override;
 
     // Cesium ion related notifications
@@ -89,7 +88,6 @@ class KitSubsystem final : public ISubsystem {
     UsdManager* _pUsdManager;
     omni::fabric::Token _cesiumMdlPathToken;
     std::unique_ptr<FabricResourceManager> _pFabricResourceManager;
-    std::shared_ptr<KitLogger> _pKitLogger;
     std::unique_ptr<KitSettings> _pKitSettings;
     std::unique_ptr<KitBroadcast> _pKitBroadcast;
     std::unique_ptr<KitIonServerManager> _pKitIonServerManager;

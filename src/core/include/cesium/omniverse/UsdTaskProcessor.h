@@ -15,14 +15,14 @@
 
 namespace cesium::omniverse {
 
-class TaskProcessor final : public CesiumAsync::ITaskProcessor {
+class UsdTaskProcessor final : public CesiumAsync::ITaskProcessor {
   public:
-    TaskProcessor() = default;
-    ~TaskProcessor() override = default;
-    TaskProcessor(const TaskProcessor&) = delete;
-    TaskProcessor& operator=(const TaskProcessor&) = delete;
-    TaskProcessor(TaskProcessor&&) noexcept = delete;
-    TaskProcessor& operator=(TaskProcessor&&) noexcept = delete;
+    UsdTaskProcessor() = default;
+    ~UsdTaskProcessor() override = default;
+    UsdTaskProcessor(const UsdTaskProcessor&) = delete;
+    UsdTaskProcessor& operator=(const UsdTaskProcessor&) = delete;
+    UsdTaskProcessor(UsdTaskProcessor&&) noexcept = delete;
+    UsdTaskProcessor& operator=(UsdTaskProcessor&&) noexcept = delete;
 
     void startTask(std::function<void()> f) override;
 

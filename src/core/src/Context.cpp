@@ -8,13 +8,14 @@
 #include "cesium/omniverse/ISubsystem.h"
 #include "cesium/omniverse/RenderStatistics.h"
 #include "cesium/omniverse/SubsystemStatistics.h"
-#include "cesium/omniverse/TaskProcessor.h"
 #include "cesium/omniverse/TilesetStatistics.h"
 #include "cesium/omniverse/UsdAssetRegistry.h"
 #include "cesium/omniverse/UsdData.h"
 #include "cesium/omniverse/UsdManager.h"
 #include "cesium/omniverse/UsdNotificationHandler.h"
 #include "cesium/omniverse/UsdUtil.h"
+
+#include <CesiumAsync/ITaskProcessor.h>
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma push_macro("OPAQUE")
@@ -111,19 +112,20 @@ uint64_t getSecondsSinceEpoch() {
 Context::Context(
     const std::function<std::unique_ptr<UsdManager>(Context*)>& makeUsdManager,
     const std::function<std::unique_ptr<ISubsystem>(Context*)>& makeSubsystem,
+    const std::shared_ptr<ILogger>& pLogger,
+    const std::shared_ptr<CesiumAsync::ITaskProcessor>& pTaskProcessor,
     const std::filesystem::path& cesiumCacheDirectory)
     : _pUsdManager(makeUsdManager(this))
     , _pSubsystem(makeSubsystem(this))
-    , _pTaskProcessor(std::make_shared<TaskProcessor>())
+    , _pLogger(pLogger)
+    , _pTaskProcessor(pTaskProcessor)
     , _pAsyncSystem(std::make_unique<CesiumAsync::AsyncSystem>(_pTaskProcessor))
-    , _pCacheDatabase(createCacheDatabase(
-          cesiumCacheDirectory.lexically_normal(),
-          _pSubsystem->getMaxCacheItems(),
-          _pSubsystem->getLogger()))
+    , _pCacheDatabase(
+          createCacheDatabase(cesiumCacheDirectory.lexically_normal(), _pSubsystem->getMaxCacheItems(), _pLogger))
     , _pCreditSystem(std::make_shared<CesiumUtility::CreditSystem>())
     , _pAssetRegistry(std::make_unique<CesiumAssetRegistry>(this))
     , _pCesiumIonSessionManager(std::make_unique<CesiumIonSessionManager>(this))
-    , _pAssetAccessor(createAssetAccessor(_pCacheDatabase, _pSubsystem->getLogger()))
+    , _pAssetAccessor(createAssetAccessor(_pCacheDatabase, _pLogger))
     , _contextId(static_cast<int64_t>(getSecondsSinceEpoch())) {
     CesiumGltfConverters::registerAllConverterTypes();
 }
@@ -142,7 +144,7 @@ ISubsystem& Context::getSubsystem() {
     return *_pSubsystem;
 }
 
-std::shared_ptr<TaskProcessor> Context::getTaskProcessor() const {
+std::shared_ptr<CesiumAsync::ITaskProcessor> Context::getTaskProcessor() const {
     return _pTaskProcessor;
 }
 
@@ -163,7 +165,7 @@ std::shared_ptr<CesiumUtility::CreditSystem> Context::getCreditSystem() const {
 }
 
 std::shared_ptr<ILogger> Context::getLogger() const {
-    return _pSubsystem->getLogger();
+    return _pLogger;
 }
 
 const CesiumAssetRegistry& Context::getAssetRegistry() const {
