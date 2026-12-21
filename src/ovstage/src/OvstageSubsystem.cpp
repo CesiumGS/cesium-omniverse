@@ -57,13 +57,13 @@ OvstageSubsystem::createPrepareRendererResources(CesiumTileset* pTileset) {
     return std::make_shared<OvstagePrepareRenderResources>(_pContext, this, pTileset);
 }
 
-bool OvstageSubsystem::materialHasCesiumNodes(const pxr::SdfPath& materialPath) const {
+bool OvstageSubsystem::materialHasCesiumNodes(const std::string& materialPath) const {
     // TODO
     (void)materialPath;
     return false;
 }
 
-bool OvstageSubsystem::isShaderConnectedToMaterial(const pxr::SdfPath& materialPath, const pxr::SdfPath& shaderPath)
+bool OvstageSubsystem::isShaderConnectedToMaterial(const std::string& materialPath, const std::string& shaderPath)
     const {
     // TODO
     (void)materialPath;
@@ -72,9 +72,9 @@ bool OvstageSubsystem::isShaderConnectedToMaterial(const pxr::SdfPath& materialP
 }
 
 void OvstageSubsystem::updateShaderInput(
-    const pxr::SdfPath& materialPath,
-    const pxr::SdfPath& shaderPath,
-    const pxr::TfToken& property) const {
+    const std::string& materialPath,
+    const std::string& shaderPath,
+    const std::string& property) const {
     // TODO
     (void)materialPath;
     (void)shaderPath;
@@ -103,8 +103,8 @@ void OvstageSubsystem::updateDisplayColorAndOpacity(
 
 void OvstageSubsystem::updateShaderInput(
     const Cesium3DTilesSelection::Tileset& tileset,
-    const pxr::SdfPath& shaderPath,
-    const pxr::TfToken& attributeName) const {
+    const std::string& shaderPath,
+    const std::string& attributeName) const {
     // TODO
     (void)tileset;
     (void)shaderPath;
@@ -123,7 +123,7 @@ uint64_t OvstageSubsystem::getMaxCacheItems() const {
 }
 
 void OvstageSubsystem::tilesetInvalidToken(
-    const pxr::SdfPath& path,
+    const std::string& path,
     int64_t ionAssetId,
     const std::string& name,
     const std::string& errorMessage) const {
@@ -144,7 +144,7 @@ void OvstageSubsystem::rasterOverlayInvalidToken(
     (void)errorMessage;
 }
 
-void OvstageSubsystem::tilesetLoaded(const pxr::SdfPath& path) const {
+void OvstageSubsystem::tilesetLoaded(const std::string& path) const {
     // TODO
     (void)path;
 }

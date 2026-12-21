@@ -5,7 +5,6 @@
 #include <cesium/omniverse/Context.h>
 #include <cesium/omniverse/ILogger.h>
 #include <cesium/omniverse/OvstageSubsystem.h>
-#include <cesium/omniverse/UsdManager.h>
 #include <ovrtx/ovrtx.h>
 #include <ovrtx/ovrtx_config.h>
 #include <ovstage/ovstage.h>
@@ -54,13 +53,11 @@ int main() {
     auto cesiumMdlPath = executableDirectory / "cesium" / "cesium.mdl";
     auto& cesiumCacheDirectory = executableDirectory;
 
-    auto makeUsdManager = [](Context* /* context */) { return nullptr; };
     auto makeSubsystem = [&cesiumMdlPath](Context* context) {
         return std::make_unique<OvstageSubsystem>(context, cesiumMdlPath);
     };
 
-    auto pContext =
-        std::make_unique<Context>(makeUsdManager, makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
+    auto pContext = std::make_unique<Context>(makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
 
     // Create RTX renderer
     auto rtxRoot = ovrtx_config_entry_binary_package_root_path(view(OVX_CONFIG_EXECUTABLE_DIR_TOKEN "/ovrtx"));
