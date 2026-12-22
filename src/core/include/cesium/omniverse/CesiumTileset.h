@@ -12,6 +12,7 @@
 
 namespace Cesium3DTilesSelection {
 class RasterizedPolygonsTileExcluder;
+class Tile;
 class Tileset;
 class ViewState;
 class ViewUpdateResult;
@@ -73,6 +74,7 @@ class CesiumTileset {
 
     const Cesium3DTilesSelection::Tileset& getNativeTileset() const;
     Cesium3DTilesSelection::Tileset& getNativeTileset();
+    [[nodiscard]] const Cesium3DTilesSelection::Tile* getRootTile(bool waitForLoadingTiles);
 
     std::vector<std::string> getRasterOverlayPaths() const;
     std::string getRasterOverlayPathIfExists(const CesiumRasterOverlays::RasterOverlay& rasterOverlay);

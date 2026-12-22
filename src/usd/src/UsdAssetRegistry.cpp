@@ -37,12 +37,9 @@ void UsdAssetRegistry::onUpdateFrame(const std::span<const Viewport>& viewports,
         CesiumTileset* pCesiumTileset = _pContext->getAssetRegistry().getTileset(pTileset->getPath().GetString());
 
         if (pCesiumTileset) {
-            const auto& nativeTileset = pCesiumTileset->getNativeTileset();
-            const auto pRootTile = nativeTileset.getRootTile();
-
-            if (pRootTile) {
+            if (const auto* pRootTile = pCesiumTileset->getRootTile(waitForLoadingTiles)) {
                 const auto& boundingVolume = pRootTile->getBoundingVolume();
-                const auto& ellipsoid = nativeTileset.getEllipsoid();
+                const auto& ellipsoid = pCesiumTileset->getNativeTileset().getEllipsoid();
                 const auto ecefObb = Cesium3DTiles::getOrientedBoundingBoxFromBoundingVolume(boundingVolume, ellipsoid);
 
                 auto maybeUpdateResults = pTileset->onUpdateFrame(viewports, ecefObb);

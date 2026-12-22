@@ -24,6 +24,8 @@
 #include <CesiumGeospatial/Ellipsoid.h>
 #include <CesiumIonClient/Token.h>
 
+#include <stdexcept>
+
 namespace cesium::omniverse {
 
 CesiumTileset::CesiumTileset(
@@ -186,6 +188,24 @@ const Cesium3DTilesSelection::Tileset& CesiumTileset::getNativeTileset() const {
 
 Cesium3DTilesSelection::Tileset& CesiumTileset::getNativeTileset() {
     return *_pTileset;
+}
+
+const Cesium3DTilesSelection::Tile* CesiumTileset::getRootTile(bool waitForLoadingTiles) {
+    const auto* pRootTile = _pTileset->getRootTile();
+    if (!waitForLoadingTiles || pRootTile) {
+        return pRootTile;
+    }
+
+    auto& rootAvailable = _pTileset->getRootTileAvailableEvent();
+    if (!rootAvailable.isReady()) {
+        try {
+            rootAvailable.waitInMainThread();
+        } catch (const std::runtime_error& error) {
+            _pContext->getLogger()->error("Failed to load {}: {}", _path, error.what());
+            return nullptr;
+        }
+    }
+    return _pTileset->getRootTile();
 }
 
 std::vector<std::string> CesiumTileset::getRasterOverlayPaths() const {
