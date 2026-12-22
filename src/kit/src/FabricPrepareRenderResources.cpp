@@ -33,7 +33,6 @@
 #include <Cesium3DTilesSelection/Tile.h>
 #include <Cesium3DTilesSelection/Tileset.h>
 #include <CesiumAsync/AsyncSystem.h>
-#include <CesiumGltfContent/GltfUtilities.h>
 #include <carb/Numeric.h>
 #include <omni/fabric/FabricUSD.h>
 #include <omni/ui/ImageProvider/DynamicTextureProvider.h>
@@ -50,11 +49,7 @@ struct RasterOverlayRenderResources {
     std::shared_ptr<FabricTexture> pTexture;
 };
 
-struct LoadingMesh {
-    const glm::dmat4 gltfLocalToEcefTransform;
-    const uint64_t gltfMeshIndex;
-    const uint64_t gltfPrimitiveIndex;
-};
+using GltfUtil::LoadingMesh;
 
 struct TileLoadThreadResult {
     std::vector<LoadingMesh> loadingMeshes;
@@ -65,34 +60,6 @@ uint64_t getFeatureIdTextureCount(const FeaturesInfo& featuresInfo) {
     return CppUtil::countIf(featuresInfo.featureIds, [](const auto& featureId) {
         return std::holds_alternative<TextureInfo>(featureId.featureIdStorage);
     });
-}
-
-std::vector<LoadingMesh> getLoadingMeshes(const glm::dmat4& tileToEcefTransform, const CesiumGltf::Model& model) {
-    CESIUM_TRACE("FabricPrepareRenderResources::getLoadingMeshes");
-
-    auto gltfWorldToTileTransform = glm::dmat4(1.0);
-    gltfWorldToTileTransform = CesiumGltfContent::GltfUtilities::applyRtcCenter(model, gltfWorldToTileTransform);
-    gltfWorldToTileTransform =
-        CesiumGltfContent::GltfUtilities::applyGltfUpAxisTransform(model, gltfWorldToTileTransform);
-
-    std::vector<LoadingMesh> loadingMeshes;
-
-    model.forEachPrimitiveInScene(
-        -1,
-        [&tileToEcefTransform, &gltfWorldToTileTransform, &loadingMeshes](
-            const CesiumGltf::Model& gltf,
-            [[maybe_unused]] const CesiumGltf::Node& node,
-            const CesiumGltf::Mesh& mesh,
-            const CesiumGltf::MeshPrimitive& primitive,
-            const glm::dmat4& gltfLocalToWorldTransform) {
-            const auto gltfMeshIndex = CppUtil::getIndexFromRef(gltf.meshes, mesh);
-            const auto gltfPrimitiveIndex = CppUtil::getIndexFromRef(mesh.primitives, primitive);
-            const auto gltfLocalToEcefTransform =
-                tileToEcefTransform * gltfWorldToTileTransform * gltfLocalToWorldTransform;
-            loadingMeshes.emplace_back(gltfLocalToEcefTransform, gltfMeshIndex, gltfPrimitiveIndex);
-        });
-
-    return loadingMeshes;
 }
 
 std::vector<FabricMesh> acquireFabricMeshes(
@@ -371,7 +338,7 @@ FabricPrepareRenderResources::prepareInLoadThread(
         }
     }
 
-    auto loadingMeshes = getLoadingMeshes(tileToEcefTransform, *pModel);
+    auto loadingMeshes = GltfUtil::getLoadingMeshes(tileToEcefTransform, *pModel);
 
     struct IntermediateLoadThreadResult {
         Cesium3DTilesSelection::TileLoadResult tileLoadResult;

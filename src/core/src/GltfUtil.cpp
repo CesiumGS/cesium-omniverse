@@ -1,5 +1,6 @@
 #include "cesium/omniverse/GltfUtil.h"
 
+#include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/DataType.h"
 #include "cesium/omniverse/FeaturesInfo.h"
 #include "cesium/omniverse/MaterialInfo.h"
@@ -22,6 +23,7 @@
 #include <CesiumGltf/Model.h>
 #include <CesiumGltf/PropertyTextureProperty.h>
 #include <CesiumGltf/TextureInfo.h>
+#include <CesiumGltfContent/GltfUtilities.h>
 #include <fmt/format.h>
 
 #include <charconv>
@@ -345,6 +347,28 @@ const CesiumImage::ImageAsset* getImageCesium(const CesiumGltf::Model& model, co
 }
 
 } // namespace
+
+std::vector<LoadingMesh> getLoadingMeshes(const glm::dmat4& tileToEcef, const CesiumGltf::Model& model) {
+    auto worldToTile = CesiumGltfContent::GltfUtilities::applyRtcCenter(model, glm::dmat4(1.0));
+    worldToTile = CesiumGltfContent::GltfUtilities::applyGltfUpAxisTransform(model, worldToTile);
+
+    std::vector<LoadingMesh> loadingMeshes;
+    model.forEachPrimitiveInScene(
+        -1,
+        [&tileToEcef, &worldToTile, &loadingMeshes](
+            const CesiumGltf::Model& gltf,
+            const CesiumGltf::Node& /* node */,
+            const CesiumGltf::Mesh& mesh,
+            const CesiumGltf::MeshPrimitive& primitive,
+            const glm::dmat4& localToWorld) {
+            loadingMeshes.emplace_back(
+                tileToEcef * worldToTile * localToWorld,
+                CppUtil::getIndexFromRef(gltf.meshes, mesh),
+                CppUtil::getIndexFromRef(mesh.primitives, primitive));
+        });
+
+    return loadingMeshes;
+}
 
 std::optional<DataType> getVertexAttributeTypeFromGltf(const CesiumGltf::Accessor& accessor) {
     const auto& type = accessor.type;

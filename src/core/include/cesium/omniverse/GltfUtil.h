@@ -8,6 +8,7 @@
 #include <glm/fwd.hpp>
 
 #include <set>
+#include <vector>
 
 namespace CesiumGltf {
 struct Material;
@@ -28,6 +29,14 @@ struct TextureInfo;
 } // namespace cesium::omniverse
 
 namespace cesium::omniverse::GltfUtil {
+
+struct LoadingMesh {
+    glm::dmat4 gltfLocalToEcefTransform;
+    uint64_t gltfMeshIndex;
+    uint64_t gltfPrimitiveIndex;
+};
+
+std::vector<LoadingMesh> getLoadingMeshes(const glm::dmat4& tileToEcefTransform, const CesiumGltf::Model& model);
 
 std::optional<DataType> getVertexAttributeTypeFromGltf(const CesiumGltf::Accessor& accessor);
 
