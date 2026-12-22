@@ -438,6 +438,9 @@ configure_file("${PROJECT_SOURCE_DIR}/src/plugins/CesiumUsdSchemas/generatedSche
 configure_file("${PROJECT_SOURCE_DIR}/src/plugins/CesiumUsdSchemas/generatedSchema.usda.in"
                "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.generatedSchema.usda.kit")
 
+configure_file("${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/mdl/cesium.mdl"
+               "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/cesium/cesium.mdl" COPYONLY)
+
 set(KIT_EXTENSION_BIN_PATH "${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/bin")
 set(KIT_EXTENSION_CERTS_PATH "${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/certs/cacert.pem")
 set(KIT_PLUGIN_EXTENSION_BIN_PATH "${PROJECT_SOURCE_DIR}/exts/cesium.usd.plugins/bin")
@@ -684,12 +687,6 @@ install(
     FILES "${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/mdl/cesium.mdl"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}"
     COMPONENT ovstage
-    EXCLUDE_FROM_ALL)
-
-install(
-    FILES "${PROJECT_SOURCE_DIR}/exts/cesium.omniverse/mdl/cesium.mdl"
-    DESTINATION "${PROJECT_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}/cesium"
-    COMPONENT kit-ext
     EXCLUDE_FROM_ALL)
 
 install(

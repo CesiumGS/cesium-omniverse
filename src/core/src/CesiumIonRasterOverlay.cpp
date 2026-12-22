@@ -51,7 +51,7 @@ void CesiumIonRasterOverlay::reset(
     _ellipsoid = ellipsoid;
 
     auto options = rasterOverlayOptions;
-    options.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
+    options.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets(*_pContext);
     options.ellipsoid = ellipsoid;
     options.loadErrorCallback = [pContext = _pContext, ionAssetId, name = _name](
                                     const CesiumRasterOverlays::RasterOverlayLoadFailureDetails& error) {

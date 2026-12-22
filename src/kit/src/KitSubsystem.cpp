@@ -162,6 +162,10 @@ uint64_t KitSubsystem::getMaxCacheItems() const {
     return _pKitSettings->getMaxCacheItems();
 }
 
+bool KitSubsystem::supportsBlockCompressedTextures() const {
+    return true;
+}
+
 void KitSubsystem::tilesetInvalidToken(
     const std::string& path,
     int64_t ionAssetId,

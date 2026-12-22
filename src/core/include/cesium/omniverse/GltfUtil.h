@@ -23,6 +23,7 @@ struct ImageAsset;
 }
 
 namespace cesium::omniverse {
+class Context;
 struct FeaturesInfo;
 struct MaterialInfo;
 struct TextureInfo;
@@ -105,7 +106,7 @@ std::vector<uint64_t> getTexcoordSetIndexes(const CesiumGltf::Model& model, cons
 std::vector<uint64_t>
 getRasterOverlayTexcoordSetIndexes(const CesiumGltf::Model& model, const CesiumGltf::MeshPrimitive& primitive);
 
-CesiumImage::Ktx2TranscodeTargets getKtx2TranscodeTargets();
+CesiumImage::Ktx2TranscodeTargets getKtx2TranscodeTargets(const Context& context);
 
 template <DataType T>
 VertexAttributeAccessor<T> getVertexAttributeValues(

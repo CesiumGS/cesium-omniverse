@@ -1,8 +1,10 @@
 #include "cesium/omniverse/GltfUtil.h"
 
+#include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/CppUtil.h"
 #include "cesium/omniverse/DataType.h"
 #include "cesium/omniverse/FeaturesInfo.h"
+#include "cesium/omniverse/ISubsystem.h"
 #include "cesium/omniverse/MaterialInfo.h"
 #include "cesium/omniverse/TextureInfo.h"
 
@@ -301,6 +303,9 @@ TextureInfo getTextureInfo(const CesiumGltf::Model& model, const CesiumGltf::Tex
 
     const auto pTextureTransform = textureInfoGltf.getExtension<CesiumGltf::ExtensionKhrTextureTransform>();
     if (pTextureTransform) {
+        if (pTextureTransform->texCoord && *pTextureTransform->texCoord >= 0) {
+            textureInfo.setIndex = static_cast<uint64_t>(*pTextureTransform->texCoord);
+        }
         textureInfo.offset = getTexcoordOffset(*pTextureTransform);
         textureInfo.rotation = getTexcoordRotation(*pTextureTransform);
         textureInfo.scale = getTexcoordScale(*pTextureTransform);
@@ -845,7 +850,11 @@ getRasterOverlayTexcoordSetIndexes(const CesiumGltf::Model& model, const CesiumG
     return setIndexes;
 }
 
-CesiumImage::Ktx2TranscodeTargets getKtx2TranscodeTargets() {
+CesiumImage::Ktx2TranscodeTargets getKtx2TranscodeTargets(const Context& context) {
+    if (!context.getSubsystem().supportsBlockCompressedTextures()) {
+        return {};
+    }
+
     CesiumImage::SupportedGpuCompressedPixelFormats supportedFormats;
 
     // Only BCN compressed texture formats are supported in Omniverse

@@ -1,11 +1,14 @@
 #include "cesium/omniverse/OvstagePrepareRenderResources.h"
 
+#include "cesium/omniverse/CesiumAssetRegistry.h"
+#include "cesium/omniverse/CesiumRasterOverlay.h"
 #include "cesium/omniverse/CesiumTileset.h"
 #include "cesium/omniverse/Context.h"
 #include "cesium/omniverse/GltfUtil.h"
 #include "cesium/omniverse/ILogger.h"
 #include "cesium/omniverse/OvstageSubsystem.h"
 #include "cesium/omniverse/OvstageTile.h"
+#include "cesium/omniverse/RasterOverlaysInfo.h"
 #include "cesium/omniverse/SubsystemPrepareRendererResources.h"
 
 #ifdef CESIUM_OMNI_MSVC
@@ -17,10 +20,47 @@
 #include <Cesium3DTilesSelection/Tileset.h>
 #include <CesiumAsync/AsyncSystem.h>
 #include <CesiumGltf/Model.h>
+#include <CesiumImage/ImageAsset.h>
+#include <CesiumRasterOverlays/RasterOverlayTile.h>
 
+#include <algorithm>
 #include <memory>
 
 namespace cesium::omniverse {
+namespace {
+
+OvstageTextureData prepareTexture(const CesiumImage::ImageAsset& image, ILogger& logger) {
+    if (image.width <= 0 || image.height <= 0 || image.channels < 1 || image.channels > 4 ||
+        image.bytesPerChannel != 1 || image.compressedPixelFormat != CesiumImage::GpuCompressedPixelFormat::NONE) {
+        logger.warn("Skipping unsupported Ovstage texture format");
+        return {};
+    }
+
+    const auto count = static_cast<size_t>(image.width) * static_cast<size_t>(image.height);
+    if (image.pixelData.size() < count * static_cast<size_t>(image.channels)) {
+        logger.warn("Skipping incomplete Ovstage texture");
+        return {};
+    }
+
+    OvstageTextureData data;
+    data.dimensions = {image.width, image.height, 1};
+    data.pixels.resize(count * 4);
+    if (image.channels == 4) {
+        std::copy_n(image.pixelData.begin(), data.pixels.size(), data.pixels.begin());
+    } else {
+        for (size_t i = 0; i < count; ++i) {
+            const auto* pixel = image.pixelData.data() + i * static_cast<size_t>(image.channels);
+            // This handles grayscale, grayscale + alpha, and RGB
+            data.pixels[i * 4] = pixel[0];
+            data.pixels[i * 4 + 1] = image.channels == 3 ? pixel[1] : pixel[0];
+            data.pixels[i * 4 + 2] = image.channels == 3 ? pixel[2] : pixel[0];
+            data.pixels[i * 4 + 3] = image.channels == 2 ? pixel[1] : std::byte{255};
+        }
+    }
+    return data;
+}
+
+} // namespace
 
 OvstagePrepareRenderResources::OvstagePrepareRenderResources(
     Context* pContext,
@@ -48,6 +88,25 @@ OvstagePrepareRenderResources::prepareInLoadThread(
             }
 
             auto data = std::make_unique<OvstageMeshData>();
+            data->material = GltfUtil::getMaterialInfo(*model, primitive);
+            if (const auto& texture = data->material.baseColorTexture) {
+                const auto uv = GltfUtil::getTexcoords(*model, primitive, texture->setIndex);
+                const auto* image = GltfUtil::getBaseColorTextureImage(*model, primitive);
+                if (image && uv.size() == positions.size()) {
+                    data->baseColor = prepareTexture(*image, *_pContext->getLogger());
+                    if (!data->baseColor.pixels.empty()) {
+                        data->texcoords.resize(uv.size());
+                        uv.fill(data->texcoords);
+                    }
+                } else {
+                    _pContext->getLogger()->warn("Skipping base color texture with missing image or UVs");
+                }
+            }
+            const auto colors = GltfUtil::getVertexColors(*model, primitive, 0);
+            if (colors.size() == positions.size()) {
+                data->colors.resize(colors.size());
+                colors.fill(data->colors, 1);
+            }
             data->indices.resize(indices.size());
             indices.fill(data->indices);
             data->counts.assign(indices.size() / 3, 3);
@@ -63,7 +122,16 @@ OvstagePrepareRenderResources::prepareInLoadThread(
                 data->normals.resize(normals.size());
                 normals.fill(data->normals);
             }
-            tile->meshes.emplace_back(loading.gltfLocalToEcefTransform, std::move(data));
+            auto& mesh = tile->meshes.emplace_back(loading.gltfLocalToEcefTransform, std::move(data));
+            for (auto set : GltfUtil::getRasterOverlayTexcoordSetIndexes(*model, primitive)) {
+                const auto uv = GltfUtil::getRasterOverlayTexcoords(*model, primitive, set);
+                if (uv.size() != positions.size()) {
+                    _pContext->getLogger()->warn("Skipping raster UV set {} with mismatched vertex count", set);
+                    continue;
+                }
+                mesh.rasterOverlayTexcoordSetIndices.push_back(set);
+                uv.fill(mesh.pending->rasterTexcoords.emplace_back(uv.size()));
+            }
         }
     }
     return asyncSystem.createResolvedFuture(
@@ -72,11 +140,33 @@ OvstagePrepareRenderResources::prepareInLoadThread(
 
 void* OvstagePrepareRenderResources::prepareInMainThread(Cesium3DTilesSelection::Tile& tile, void* pLoadThreadResult) {
     std::unique_ptr<OvstageTile> loaded(static_cast<OvstageTile*>(pLoadThreadResult));
+
     if (!loaded || loaded->meshes.empty() || !tilesetExists() || !tile.getContent().getRenderContent()) {
         return nullptr;
     }
+
     loaded->tilesetId = _pTileset->getTilesetId();
+
+    int imageryCount = 0;
+    int clippingCount = 0;
+
+    for (const auto& path : _pTileset->getRasterOverlayPaths()) {
+        const auto* overlay = _pContext->getAssetRegistry().getRasterOverlay(path);
+        auto& attachment = loaded->overlays.emplace_back();
+        attachment.info = GltfUtil::getDefaultTextureInfo();
+        attachment.clipping = overlay && overlay->getOverlayRenderMethod() == OverlayRenderMethod::CLIPPING;
+        auto& count = attachment.clipping ? clippingCount : imageryCount;
+        if (++count == MAX_RASTER_OVERLAY_COUNT + 1) {
+            _pContext->getLogger()->warn(
+                "Ignoring {} overlays beyond the MDL limit of {}",
+                attachment.clipping ? "clipping" : "imagery",
+                MAX_RASTER_OVERLAY_COUNT);
+        }
+    }
+
+    loaded->displayColor = glm::fvec4(_pTileset->getDisplayColor(), _pTileset->getDisplayOpacity());
     loaded->ecefToWorld = _pTileset->getEcefToPrimWorldTransform();
+
     auto handle = std::make_unique<OvstageTileHandle>(std::move(loaded));
     _pSubsystem->registerTile(*handle);
     return handle.release();
@@ -96,52 +186,91 @@ void OvstagePrepareRenderResources::free(
 }
 
 void* OvstagePrepareRenderResources::prepareRasterInLoadThread(
-    [[maybe_unused]] CesiumImage::ImageAsset& image,
+    CesiumImage::ImageAsset& image,
     [[maybe_unused]] const std::any& rendererOptions) {
-    // TODO
-    return nullptr;
+    auto data = prepareTexture(image, *_pContext->getLogger());
+    return data.pixels.empty() ? nullptr : new OvstageRaster{std::move(data)};
 }
 
 void* OvstagePrepareRenderResources::prepareRasterInMainThread(
     [[maybe_unused]] CesiumRasterOverlays::RasterOverlayTile& rasterTile,
-    [[maybe_unused]] void* pLoadThreadResult) {
-    // TODO
-    return nullptr;
+    void* pLoadThreadResult) {
+    std::unique_ptr<OvstageRaster> loaded(static_cast<OvstageRaster*>(pLoadThreadResult));
+    if (!loaded || !tilesetExists()) {
+        return nullptr;
+    }
+    auto handle = std::make_unique<OvstageRasterHandle>(std::move(loaded));
+    _pSubsystem->registerRaster(*handle);
+    return handle.release();
 }
 
 void OvstagePrepareRenderResources::freeRaster(
     [[maybe_unused]] const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
     void* pLoadThreadResult,
     void* pMainThreadResult) noexcept {
-    // TODO
-    (void)pLoadThreadResult;
-    (void)pMainThreadResult;
+    delete static_cast<OvstageRaster*>(pLoadThreadResult);
+    auto* handle = static_cast<OvstageRasterHandle*>(pMainThreadResult);
+    if (handle) {
+        (*handle)->removed = true;
+        delete handle;
+    }
 }
 
 void OvstagePrepareRenderResources::attachRasterInMainThread(
     const Cesium3DTilesSelection::Tile& tile,
     int32_t overlayTextureCoordinateID,
-    [[maybe_unused]] const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
+    const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
     void* pMainThreadRendererResources,
     const glm::dvec2& translation,
     const glm::dvec2& scale) {
-    // TODO
-    (void)tile;
-    (void)overlayTextureCoordinateID;
-    (void)pMainThreadRendererResources;
-    (void)translation;
-    (void)scale;
+    const auto* content = tile.getContent().getRenderContent();
+    auto* handle = content ? static_cast<OvstageTileHandle*>(content->getRenderResources()) : nullptr;
+    if (!handle || !pMainThreadRendererResources || !tilesetExists() || overlayTextureCoordinateID < 0) {
+        return;
+    }
+    const auto path = _pTileset->getRasterOverlayPathIfExists(rasterTile.getOverlay());
+    const auto& paths = _pTileset->getRasterOverlayPaths();
+    const auto it = std::find(paths.begin(), paths.end(), path);
+    const auto* overlay = _pContext->getAssetRegistry().getRasterOverlay(path);
+    if (!overlay || it == paths.end()) {
+        return;
+    }
+    const auto index = static_cast<size_t>(it - paths.begin());
+    if (index >= (*handle)->overlays.size()) {
+        _pContext->getLogger()->warn("Skipping raster attachment for an obsolete tileset overlay index {}", index);
+        return;
+    }
+    auto& attachment = (*handle)->overlays[index];
+    attachment.raster = *static_cast<OvstageRasterHandle*>(pMainThreadRendererResources);
+    attachment.alpha = static_cast<float>(glm::clamp(overlay->getAlpha(), 0.0, 1.0));
+    attachment.info = {
+        translation,
+        0.0,
+        scale,
+        static_cast<uint64_t>(overlayTextureCoordinateID),
+        CesiumGltf::Sampler::WrapS::CLAMP_TO_EDGE,
+        CesiumGltf::Sampler::WrapT::CLAMP_TO_EDGE,
+        false,
+        {}};
+    (*handle)->materialDirty = true;
 }
 
 void OvstagePrepareRenderResources::detachRasterInMainThread(
     const Cesium3DTilesSelection::Tile& tile,
     [[maybe_unused]] int32_t overlayTextureCoordinateID,
-    const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
-    [[maybe_unused]] void* pMainThreadRendererResources) noexcept {
-    // TODO
-    (void)tile;
-    (void)overlayTextureCoordinateID;
-    (void)rasterTile;
+    [[maybe_unused]] const CesiumRasterOverlays::RasterOverlayTile& rasterTile,
+    void* pMainThreadRendererResources) noexcept {
+    const auto* content = tile.getContent().getRenderContent();
+    auto* handle = content ? static_cast<OvstageTileHandle*>(content->getRenderResources()) : nullptr;
+    if (!handle || !pMainThreadRendererResources) {
+        return;
+    }
+    for (auto& attachment : (*handle)->overlays) {
+        if (attachment.raster == *static_cast<OvstageRasterHandle*>(pMainThreadRendererResources)) {
+            attachment.raster.reset();
+            (*handle)->materialDirty = true;
+        }
+    }
 }
 
 } // namespace cesium::omniverse

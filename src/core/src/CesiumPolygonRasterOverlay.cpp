@@ -64,7 +64,7 @@ void CesiumPolygonRasterOverlay::reset(
     const auto projection = CesiumGeospatial::GeographicProjection(ellipsoid);
 
     auto options = rasterOverlayOptions;
-    options.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
+    options.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets(*_pContext);
     options.ellipsoid = ellipsoid;
     options.loadErrorCallback = [pContext =
                                      _pContext](const CesiumRasterOverlays::RasterOverlayLoadFailureDetails& error) {

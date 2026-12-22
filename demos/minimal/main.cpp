@@ -271,6 +271,10 @@ int run(int argc, char* argv[], const std::shared_ptr<ILogger>& pLogger) {
     }
 
     auto cesiumMdlPath = executableDirectory / "cesium" / "cesium.mdl";
+    if (!std::filesystem::is_regular_file(cesiumMdlPath)) {
+        pLogger->error("Missing Cesium MDL module: {}", cesiumMdlPath.string());
+        return 1;
+    }
     auto& cesiumCacheDirectory = executableDirectory;
 
     auto makeSubsystem = [&cesiumMdlPath](Context* context) {

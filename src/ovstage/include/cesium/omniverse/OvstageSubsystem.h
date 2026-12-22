@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <vector>
 
 struct ovstage_instance_t;
@@ -16,14 +17,12 @@ class BasicLogger;
 class OvstageBroadcast;
 class OvstageSettings;
 struct OvstageTile;
+struct OvstageRaster;
 class SubsystemPrepareRendererResources;
 
 class OvstageSubsystem final : public ISubsystem {
   public:
     OvstageSubsystem(Context* pContext, const std::filesystem::path& cesiumMdlPath);
-
-    void registerTile(const std::shared_ptr<OvstageTile>& tile);
-    void flush(ovstage_instance_t* stage, int64_t ordinal);
 
     void clear() override;
     void applyDebugSettings(const DebugSettings& debugSettings) override;
@@ -53,6 +52,7 @@ class OvstageSubsystem final : public ISubsystem {
         const std::string& attributeName) const override;
     void setContentVisiblity(void* pRenderResources, bool visible) const override;
     [[nodiscard]] uint64_t getMaxCacheItems() const override;
+    [[nodiscard]] bool supportsBlockCompressedTextures() const override;
 
     // Cesium ion related notifications
     void tilesetInvalidToken(
@@ -71,10 +71,17 @@ class OvstageSubsystem final : public ISubsystem {
     void assetsUpdated() const override;
     void tokensUpdated() const override;
 
+    void registerTile(const std::shared_ptr<OvstageTile>& tile);
+    void registerRaster(const std::shared_ptr<OvstageRaster>& raster);
+    void flush(ovstage_instance_t* stage, int64_t ordinal);
+
   private:
     Context* _pContext;
     std::shared_ptr<BasicLogger> _pLogger;
+    std::string _cesiumMdlPath;
     std::vector<std::shared_ptr<OvstageTile>> _tiles;
+    std::vector<std::shared_ptr<OvstageRaster>> _rasters;
+    uint64_t _nextRasterId = 0;
     uint64_t _nextMeshId = 0;
 };
 

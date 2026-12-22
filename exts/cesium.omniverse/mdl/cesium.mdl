@@ -1553,6 +1553,8 @@ export material cesium_internal_material(
     );
     material base = gltf_material(
         base_color_texture: gltf_texture_lookup_value(true, base_color),
+        // The combined texture's fourth channel includes vertex and tile opacity.
+        use_vertex_color_alpha: true,
         metallic_factor: metallic_factor,
         roughness_factor: roughness_factor,
         emissive_factor: emissive_factor,
@@ -1594,7 +1596,7 @@ export gltf_texture_lookup_value cesium_internal_raster_overlay_resolver(
     gltf_texture_lookup_value raster_overlay_14 = gltf_texture_lookup_value(),
     gltf_texture_lookup_value raster_overlay_15 = gltf_texture_lookup_value()
 ) [[ anno::hidden() ]] {
-    // The array length should match MAX_RASTER_OVERLAY_COUNT in FabricMaterial.cpp
+    // The array length should match MAX_RASTER_OVERLAY_COUNT in RasterOverlaysInfo.h
     gltf_texture_lookup_value[] raster_overlays(
         raster_overlay_0,
         raster_overlay_1,
@@ -1645,7 +1647,7 @@ export gltf_texture_lookup_value cesium_internal_clipping_raster_overlay_resolve
     gltf_texture_lookup_value raster_overlay_14 = gltf_texture_lookup_value(),
     gltf_texture_lookup_value raster_overlay_15 = gltf_texture_lookup_value()
 ) [[ anno::hidden() ]] {
-    // The array length should match MAX_RASTER_OVERLAY_COUNT in FabricMaterial.cpp
+    // The array length should match MAX_RASTER_OVERLAY_COUNT in RasterOverlaysInfo.h
     gltf_texture_lookup_value[] raster_overlays(
         raster_overlay_0,
         raster_overlay_1,

@@ -32,9 +32,6 @@ namespace cesium::omniverse {
 
 namespace {
 
-// Should match raster_overlays length in cesium.mdl
-const uint64_t MAX_RASTER_OVERLAY_COUNT = 16;
-
 const auto DEFAULT_DEBUG_COLOR = glm::dvec3(1.0, 1.0, 1.0);
 const auto DEFAULT_ALPHA = 1.0f;
 const auto DEFAULT_DISPLAY_COLOR = glm::dvec3(1.0, 1.0, 1.0);

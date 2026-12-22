@@ -121,7 +121,7 @@ void CesiumTileset::reset(
     auto options = tilesetOptions;
     options.ellipsoid = ellipsoid;
     options.excluders = excluders;
-    options.contentOptions.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets();
+    options.contentOptions.ktx2TranscodeTargets = GltfUtil::getKtx2TranscodeTargets(*_pContext);
     options.loadErrorCallback = [pContext = _pContext, path = _path, ionAssetId, name = _name](
                                     const Cesium3DTilesSelection::TilesetLoadFailureDetails& error) {
         // Check for a 401 connecting to Cesium ion, which means the token is invalid

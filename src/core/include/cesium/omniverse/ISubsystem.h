@@ -55,6 +55,7 @@ class ISubsystem {
         const std::string& attributeName) const = 0;
     virtual void setContentVisiblity(void* pRenderResources, bool visible) const = 0;
     [[nodiscard]] virtual uint64_t getMaxCacheItems() const = 0;
+    [[nodiscard]] virtual bool supportsBlockCompressedTextures() const = 0;
 
     // Cesium ion related notifications
     virtual void tilesetInvalidToken(

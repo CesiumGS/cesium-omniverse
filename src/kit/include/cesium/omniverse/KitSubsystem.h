@@ -39,10 +39,8 @@ class KitSubsystem final : public ISubsystem {
     [[nodiscard]] bool materialHasCesiumNodes(const std::string& materialPath) const override;
     [[nodiscard]] bool
     isShaderConnectedToMaterial(const std::string& materialPath, const std::string& shaderPath) const override;
-    void updateShaderInput(
-        const std::string& materialPath,
-        const std::string& shaderPath,
-        const std::string& property) const override;
+    void updateShaderInput(const std::string& materialPath, const std::string& shaderPath, const std::string& property)
+        const override;
     void updateRasterOverlayAlpha(
         const Cesium3DTilesSelection::Tileset& tileset,
         uint64_t rasterOverlayIndex,
@@ -57,6 +55,7 @@ class KitSubsystem final : public ISubsystem {
         const std::string& attributeName) const override;
     void setContentVisiblity(void* pRenderResources, bool visible) const override;
     [[nodiscard]] uint64_t getMaxCacheItems() const override;
+    [[nodiscard]] bool supportsBlockCompressedTextures() const override;
 
     // Cesium ion related notifications
     void tilesetInvalidToken(
