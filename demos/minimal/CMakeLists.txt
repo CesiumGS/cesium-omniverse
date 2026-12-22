@@ -1,8 +1,5 @@
 include(Macros)
 
-find_package(ovrtx)
-find_package(ovstage)
-
 glob_files(SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.cpp")
 
 # cmake-format: off
@@ -12,18 +9,13 @@ setup_app(
     SOURCES
         ${SOURCES}
     LIBRARIES
-        CesiumOmniverseOvstage
-        ovrtx::ovrtx_static
-        ovstage::ovstage_static
+        CesiumOmniverseDemoCommon
     CXX_FLAGS
         ${CESIUM_OMNI_CXX_FLAGS}
     CXX_FLAGS_DEBUG
         ${CESIUM_OMNI_CXX_FLAGS_DEBUG}
     CXX_DEFINES
         ${CESIUM_OMNI_CXX_DEFINES}
-        OVRTX_ROOT="${OVRTX_INSTALL_PREFIX}"
-        OVSTAGE_ROOT="${OVSTAGE_INSTALL_PREFIX}"
-        CESIUM_CACHE_DIRECTORY="${PROJECT_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}"
     CXX_DEFINES_DEBUG
         ${CESIUM_OMNI_CXX_DEFINES_DEBUG}
     LINKER_FLAGS
