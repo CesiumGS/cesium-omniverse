@@ -16,7 +16,7 @@ setup_lib(
         "${PROJECT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_LIST_DIR}/include"
     LIBRARIES
-        CesiumOmniverseCore
+        CesiumOmniverseUsd
         ovstage::ovstage
     CXX_FLAGS
         ${CESIUM_OMNI_CXX_FLAGS}

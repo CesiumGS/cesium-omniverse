@@ -1,13 +1,26 @@
-#include "cesium/omniverse/BasicLogger.h"
-#include "cesium/omniverse/BasicTaskProcessor.h"
-#include "cesium/omniverse/FilesystemUtil.h"
-
+#include <cesium/omniverse/BasicLogger.h>
+#include <cesium/omniverse/BasicTaskProcessor.h>
 #include <cesium/omniverse/Context.h>
+#include <cesium/omniverse/FilesystemUtil.h>
 #include <cesium/omniverse/ILogger.h>
 #include <cesium/omniverse/OvstageSubsystem.h>
+#include <cesium/omniverse/UsdManager.h>
 #include <ovrtx/ovrtx.h>
 #include <ovrtx/ovrtx_config.h>
 #include <ovstage/ovstage.h>
+
+#ifdef CESIUM_OMNI_MSVC
+#pragma warning(push)
+#pragma warning(disable : 4244 4305 4100 4201 4127 4251)
+#endif
+
+#include <pxr/base/plug/registry.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdUtils/stageCache.h>
+
+#ifdef CESIUM_OMNI_MSVC
+#pragma warning(pop)
+#endif
 
 #include <string_view>
 #include <thread>
@@ -38,15 +51,28 @@ void check(ovstage_api_status_t status, std::string_view what, ILogger& logger) 
 
 } // namespace
 
-int main() {
+int main(int argc, char* argv[]) {
     // Create context (Cesium)
     auto pLogger = std::make_shared<BasicLogger>();
+    if (argc != 2) {
+        pLogger->error("Usage: cesium-ovstage-minimal <usd-file>");
+        return 1;
+    }
+
     auto pTaskProcessor = std::make_shared<BasicTaskProcessor>(std::thread::hardware_concurrency());
 
     auto executableDirectory = FilesystemUtil::getExecutableDirectory();
 
     if (executableDirectory.empty()) {
         pLogger->error("Could not get executable directory");
+        return 1;
+    }
+
+    const auto schemaPath = executableDirectory.parent_path() / "plugins/CesiumUsdSchemas/resources/plugInfo.json";
+    auto& registry = pxr::PlugRegistry::GetInstance();
+    registry.RegisterPlugins(schemaPath.string());
+    if (!registry.GetPluginWithName("CesiumUsdSchemas")) {
+        pLogger->error(fmt::format("Could not register Cesium USD schemas from {}", schemaPath.string()));
         return 1;
     }
 
@@ -58,6 +84,16 @@ int main() {
     };
 
     auto pContext = std::make_unique<Context>(makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
+    auto pUsdManager = std::make_unique<UsdManager>(pContext.get());
+
+    auto usdStage = pxr::UsdStage::Open(argv[1]);
+    if (!usdStage) {
+        pLogger->error(fmt::format("Could not open USD file: {}", argv[1]));
+        return 1;
+    }
+
+    auto stageId = pxr::UsdUtilsStageCache::Get().Insert(usdStage).ToLongInt();
+    pUsdManager->onUsdStageChanged(stageId);
 
     // Create RTX renderer
     auto rtxRoot = ovrtx_config_entry_binary_package_root_path(view(OVX_CONFIG_EXECUTABLE_DIR_TOKEN "/ovrtx"));

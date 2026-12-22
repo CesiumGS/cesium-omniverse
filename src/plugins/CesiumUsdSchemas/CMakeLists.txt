@@ -120,6 +120,6 @@ add_custom_command(
     TARGET CesiumUsdSchemas
     POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.plugInfo.json.build"
-            "$<TARGET_FILE_DIR:CesiumUsdSchemas>/plugins/CesiumUsdSchemas/resources/plugInfo.json"
+            "$<TARGET_FILE_DIR:CesiumUsdSchemas>/../plugins/CesiumUsdSchemas/resources/plugInfo.json"
     COMMAND ${CMAKE_COMMAND} -E copy "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.generatedSchema.usda.build"
-            "$<TARGET_FILE_DIR:CesiumUsdSchemas>/plugins/CesiumUsdSchemas/resources/generatedSchema.usda")
+            "$<TARGET_FILE_DIR:CesiumUsdSchemas>/../plugins/CesiumUsdSchemas/resources/generatedSchema.usda")
