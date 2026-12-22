@@ -74,6 +74,8 @@ void CesiumPolygonRasterOverlay::reset(
     _pPolygonRasterOverlay = new CesiumRasterOverlays::RasterizedPolygonsOverlay(
         _name, validPolygons, invertSelection, ellipsoid, projection, options);
 
+    registerAsyncDestruction();
+
     if (excludeSelectedTiles && !validPolygons.empty()) {
         auto pPolygons = _pPolygonRasterOverlay.get();
         _pExcluder = std::make_shared<Cesium3DTilesSelection::RasterizedPolygonsTileExcluder>(pPolygons);

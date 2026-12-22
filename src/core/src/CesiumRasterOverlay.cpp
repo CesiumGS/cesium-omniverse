@@ -11,6 +11,11 @@ CesiumRasterOverlay::CesiumRasterOverlay(Context* pContext, const std::string& p
     , _path(path)
     , _name(name) {}
 
+void CesiumRasterOverlay::registerAsyncDestruction() {
+    _pContext->registerAsyncDestruction(
+        getNativeRasterOverlay().getAsyncDestructionCompleteEvent(_pContext->getAsyncSystem()));
+}
+
 const std::string& CesiumRasterOverlay::getPath() const {
     return _path;
 }

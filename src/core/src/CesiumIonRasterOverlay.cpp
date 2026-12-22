@@ -71,6 +71,8 @@ void CesiumIonRasterOverlay::reset(
 
     _pIonRasterOverlay =
         new CesiumRasterOverlays::IonRasterOverlay(_name, ionAssetId, ionAccessToken.token, options, ionApiUrl);
+
+    registerAsyncDestruction();
 }
 
 void CesiumIonRasterOverlay::reload() {

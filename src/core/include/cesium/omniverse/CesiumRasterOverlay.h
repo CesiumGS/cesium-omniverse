@@ -39,6 +39,8 @@ class CesiumRasterOverlay {
     void setShowCreditsOnScreen(bool showCreditsOnScreen, bool deferReload);
 
   protected:
+    void registerAsyncDestruction();
+
     Context* _pContext;
     std::string _path;
     std::string _name;

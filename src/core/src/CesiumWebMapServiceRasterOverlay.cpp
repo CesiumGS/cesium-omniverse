@@ -50,6 +50,8 @@ void CesiumWebMapServiceRasterOverlay::reset(
 
     _pWebMapServiceRasterOverlay = new CesiumRasterOverlays::WebMapServiceRasterOverlay(
         _name, baseUrl, std::vector<CesiumAsync::IAssetAccessor::THeader>(), wmsOptions, options);
+
+    registerAsyncDestruction();
 }
 
 void CesiumWebMapServiceRasterOverlay::reload() {

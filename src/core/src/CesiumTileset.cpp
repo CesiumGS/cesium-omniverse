@@ -162,6 +162,8 @@ void CesiumTileset::reset(
             break;
     }
 
+    _pContext->registerAsyncDestruction(_pTileset->getAsyncDestructionCompleteEvent());
+
     for (const auto& rasterOverlayPath : rasterOverlayPaths) {
         const auto pRasterOverlay = _pContext->getAssetRegistry().getRasterOverlay(rasterOverlayPath);
         if (pRasterOverlay) {

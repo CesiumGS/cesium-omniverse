@@ -1,9 +1,12 @@
+#include <CesiumImage/ImageAsset.h>
+#include <CesiumImage/ImageManipulation.h>
 #include <cesium/omniverse/BasicLogger.h>
 #include <cesium/omniverse/BasicTaskProcessor.h>
 #include <cesium/omniverse/Context.h>
 #include <cesium/omniverse/FilesystemUtil.h>
 #include <cesium/omniverse/ILogger.h>
 #include <cesium/omniverse/OvstageSubsystem.h>
+#include <cesium/omniverse/OvstageUtil.h>
 #include <cesium/omniverse/UsdManager.h>
 #include <cesium/omniverse/UsdUtil.h>
 #include <cesium/omniverse/Viewport.h>
@@ -31,6 +34,9 @@
 #endif
 
 #include <chrono>
+#include <cstring>
+#include <fstream>
+#include <stdexcept>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -40,9 +46,9 @@ using namespace cesium::omniverse;
 namespace {
 const pxr::GfVec2i defaultResolution(1920, 1080);
 
-ovx_string_t view(std::string_view s) {
-    return {s.data(), s.size()};
-}
+using OvstageUtil::check;
+using OvstageUtil::view;
+using OvstageUtil::wait;
 
 [[noreturn]] void fail(std::string_view what, ovx_string_t detail, ILogger& logger) {
     logger.error(fmt::format("{}: {}", what, std::string_view(detail.ptr ? detail.ptr : "", detail.length)));
@@ -55,12 +61,6 @@ template <typename Result> void rtx(Result result, std::string_view what, ILogge
     }
 }
 
-void check(ovstage_api_status_t status, std::string_view what, ILogger& logger) {
-    if (status != OVSTAGE_OK) {
-        fail(what, ovstage_get_last_error(), logger);
-    }
-}
-
 void wait(ovrtx_renderer_t* renderer, ovrtx_enqueue_result_t op, const char* what, ILogger& logger) {
     rtx(op, what, logger);
     ovrtx_op_wait_result_t result{};
@@ -70,36 +70,11 @@ void wait(ovrtx_renderer_t* renderer, ovrtx_enqueue_result_t op, const char* wha
     }
 }
 
-void wait(ovstage_instance_t* stage, ovstage_enqueue_result_t op, const char* what, ILogger& logger) {
-    ovstage_op_wait_result_t result{};
-    if (op.status != OVSTAGE_OK ||
-        ovstage_wait_op(stage, op.op_index, OVSTAGE_TIMEOUT_INFINITE, &result) != OVSTAGE_OK ||
-        result.error_op_id_count)
-        fail(
-            what,
-            result.error_op_id_count ? ovstage_get_last_op_error(stage, result.error_op_ids[0])
-                                     : ovstage_get_last_error(),
-            logger);
-    ovstage_release_op(stage, op.op_index);
-}
-void wait(ovstage_instance_t* stage, ovstage_population_enqueue_result_t op, const char* what, ILogger& logger) {
-    ovstage_population_op_wait_result_t result{};
-    if (op.status != OVSTAGE_OK ||
-        ovstage_population_wait_op(stage, op.op_index, OVSTAGE_TIMEOUT_INFINITE, &result) != OVSTAGE_OK ||
-        result.error_op_id_count)
-        fail(
-            what,
-            result.error_op_id_count ? ovstage_population_get_last_op_error(result.error_op_ids[0])
-                                     : ovstage_population_get_last_error(),
-            logger);
-}
-
 void addRenderProduct(
     ovstage_instance_t* stage,
     const pxr::SdfPath& product,
     const pxr::SdfPath& camera,
-    ovstage_ordinal_t ordinal,
-    ILogger& logger) {
+    ovstage_ordinal_t ordinal) {
     const auto layer = fmt::format(
         R"(#usda 1.0
 def RenderProduct "{}"
@@ -121,9 +96,8 @@ def RenderProduct "{}"
     wait(
         stage,
         ovstage_population_add_usd_reference_from_string(stage, view(layer), view("/"), nullptr),
-        "add render product",
-        logger);
-    wait(stage, ovstage_population_apply_usd_changes(stage, ordinal), "populate render product", logger);
+        "add render product");
+    wait(stage, ovstage_population_apply_usd_changes(stage, ordinal), "populate render product");
 }
 
 void addViewport(
@@ -159,21 +133,132 @@ void addViewport(
     });
 }
 
-} // namespace
+void saveFrame(
+    ovrtx_renderer_t* renderer,
+    ovrtx_step_result_handle_t result,
+    const std::filesystem::path& path,
+    ILogger& logger) {
+    //--------------------------------------------------------------------------
+    // Get the LdrColor handle
+    //--------------------------------------------------------------------------
+    ovrtx_render_product_set_outputs_t outputs{};
+    rtx(ovrtx_fetch_results(renderer, result, ovrtx_timeout_infinite, &outputs), "fetch frame", logger);
+    auto colorOutputHandle = OVRTX_INVALID_RENDER_VAR_OUTPUT_HANDLE;
+    for (size_t i = 0; i < outputs.output_count; ++i) {
+        const auto& product = outputs.outputs[i];
+        if (!product.output_frame_count) {
+            continue;
+        }
+        const auto& frame = product.output_frames[product.output_frame_count - 1];
+        for (size_t j = 0; j < frame.render_var_count; ++j) {
+            const auto& var = frame.output_render_vars[j];
+            if (var.source_name.ptr && std::string_view(var.source_name.ptr, var.source_name.length) == "LdrColor") {
+                if (var.status != OVRTX_EVENT_COMPLETED) {
+                    fail("render LdrColor", var.error_message, logger);
+                }
+                colorOutputHandle = var.output_handle;
+                break;
+            }
+        }
+        if (colorOutputHandle != OVRTX_INVALID_RENDER_VAR_OUTPUT_HANDLE) {
+            break;
+        }
+    }
 
-int main(int argc, char* argv[]) {
-    auto pLogger = std::make_shared<BasicLogger>();
+    if (colorOutputHandle == OVRTX_INVALID_RENDER_VAR_OUTPUT_HANDLE) {
+        fail("save frame", view("No LdrColor output"), logger);
+    }
+
+    //--------------------------------------------------------------------------
+    // Map the LdrColor output into memory
+    //--------------------------------------------------------------------------
+    ovrtx_map_output_description_t desc{};
+    desc.device_type = OVRTX_MAP_DEVICE_TYPE_CPU;
+    ovrtx_render_var_output_t mapped{};
+    rtx(ovrtx_map_render_var_output(renderer, colorOutputHandle, &desc, ovrtx_timeout_infinite, &mapped),
+        "map frame",
+        logger);
+    const auto* tensor = mapped.num_tensors == 1 ? mapped.tensors[0].dl : nullptr;
+    if (!tensor || !tensor->data || tensor->ndim != 3 || !tensor->shape || tensor->shape[2] != 4 ||
+        tensor->dtype.bits != 8 || tensor->dtype.lanes != 1 || tensor->dtype.code != kDLUInt ||
+        (tensor->strides && (tensor->strides[1] != 4 || tensor->strides[2] != 1))) {
+        fail("save frame", view("Expected RGBA8 output"), logger);
+    }
+
+    //--------------------------------------------------------------------------
+    // Copy the pixel data into a CesiumImage
+    //--------------------------------------------------------------------------
+    CesiumImage::ImageAsset image;
+    image.width = static_cast<int32_t>(tensor->shape[1]);
+    image.height = static_cast<int32_t>(tensor->shape[0]);
+    const size_t rowBytes = static_cast<size_t>(image.width) * 4;
+    image.pixelData.resize(rowBytes * static_cast<size_t>(image.height));
+    const auto* pixels = static_cast<const std::byte*>(tensor->data) + tensor->byte_offset;
+    const auto stride = tensor->strides ? tensor->strides[0] : static_cast<int64_t>(rowBytes);
+    for (int32_t y = 0; y < image.height; ++y) {
+        std::memcpy(image.pixelData.data() + static_cast<size_t>(y) * rowBytes, pixels + y * stride, rowBytes);
+    }
+
+    //--------------------------------------------------------------------------
+    // Unmap the LdrColor output
+    //--------------------------------------------------------------------------
+    rtx(ovrtx_unmap_render_var_output(renderer, mapped.map_handle, {}), "unmap frame", logger);
+
+    //--------------------------------------------------------------------------
+    // Encode the PNG
+    //--------------------------------------------------------------------------
+    const auto png = CesiumImage::ImageManipulation::savePng(image);
+    if (png.empty()) {
+        fail("encode PNG", view(path.string()), logger);
+    }
+
+    //--------------------------------------------------------------------------
+    // Save the file to disk
+    //--------------------------------------------------------------------------
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    file.close();
+    if (!file) {
+        fail("write PNG", view(path.string()), logger);
+    }
+}
+
+void commit(ovstage_instance_t* stage, ovstage_ordinal_t ordinal) {
+    const ovstage_write_floor_desc_t seal{ordinal, OVSTAGE_SCOPE_ALL, nullptr, 0};
+    wait(stage, ovstage_advance_write_floor(stage, &seal), "seal");
+}
+
+void flushTiles(ovstage_instance_t* stage, OvstageSubsystem& subsystem, ovstage_ordinal_t& ordinal) {
+    subsystem.flush(stage, ++ordinal);
+    commit(stage, ordinal);
+}
+
+int run(int argc, char* argv[], const std::shared_ptr<ILogger>& pLogger) {
     auto pTaskProcessor = std::make_shared<BasicTaskProcessor>(std::thread::hardware_concurrency());
 
     //--------------------------------------------------------------------------
     // Parse input
     //--------------------------------------------------------------------------
-    if (argc != 2) {
-        pLogger->error("Usage: cesium-ovstage-minimal <usd-file>");
+    bool waitForLoadingTiles = false;
+    const char* outputPath = nullptr;
+    const char* usdPath = nullptr;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--wait-for-loading-tiles") {
+            waitForLoadingTiles = true;
+        } else if (arg == "--output" && i + 1 < argc) {
+            outputPath = argv[++i];
+        } else if (!arg.starts_with("-") && !usdPath) {
+            usdPath = argv[i];
+        } else {
+            pLogger->error("Unexpected argument: {}", arg);
+            return 1;
+        }
+    }
+    if (!usdPath || (outputPath && !std::string_view(outputPath).ends_with(".png"))) {
+        pLogger->error("Usage: cesium-ovstage-minimal <usd-file> [--wait-for-loading-tiles] [--output frame.png]");
         return 1;
     }
-
-    auto usdPath = argv[1];
 
     //--------------------------------------------------------------------------
     // Create cesium context
@@ -193,6 +278,7 @@ int main(int argc, char* argv[]) {
     };
 
     auto pContext = std::make_unique<Context>(makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
+    auto& subsystem = static_cast<OvstageSubsystem&>(pContext->getSubsystem());
 
     //--------------------------------------------------------------------------
     // Register cesium schemas
@@ -237,22 +323,21 @@ int main(int argc, char* argv[]) {
     auto stageRoot = ovstage_config_entry_binary_package_root_path(view(OVX_CONFIG_EXECUTABLE_DIR_TOKEN "/ovstage"));
     auto stageConfig = ovstage_config_t{&stageRoot, 1};
 
-    check(ovstage_initialize(&stageConfig), "initialize ovstage", *pLogger);
+    check(ovstage_initialize(&stageConfig), "initialize ovstage");
     ovstage_instance_desc_t description{};
     description.name = "minimal";
     ovstage_instance_t* stage = nullptr;
-    check(ovstage_create_instance(&description, &stage), "create stage", *pLogger);
+    check(ovstage_create_instance(&description, &stage), "create stage");
 
     //--------------------------------------------------------------------------
     // Populate stage
     //--------------------------------------------------------------------------
-    constexpr ovstage_ordinal_t ordinal = 1;
+    ovstage_ordinal_t ordinal = 1;
 
     wait(
         stage,
         ovstage_population_open_usd_from_file(stage, view(usdPath), ordinal, 0.0, OVSTAGE_POPULATION_DOMAIN_RENDERING),
-        "open scene",
-        *pLogger);
+        "open scene");
 
     // Find cameras and render products in USD stage
     pxr::SdfPath cameraPath;
@@ -280,14 +365,13 @@ int main(int argc, char* argv[]) {
         for (int i = 1; usdStage->GetPrimAtPath(renderProductPath); ++i) {
             renderProductPath = pxr::SdfPath(fmt::format("/CesiumRenderProduct{}", i));
         }
-        addRenderProduct(stage, renderProductPath, cameraPath, ordinal, *pLogger);
+        addRenderProduct(stage, renderProductPath, cameraPath, ordinal);
         renderProductPaths.push_back(renderProductPath);
         addViewport(viewports, usdStage->GetPrimAtPath(cameraPath), defaultResolution, *pLogger);
     }
 
-    // Seal the stage
-    const ovstage_write_floor_desc_t seal{ordinal, OVSTAGE_SCOPE_ALL, nullptr, 0};
-    wait(stage, ovstage_advance_write_floor(stage, &seal), "seal", *pLogger);
+    // Commit the stage prior to render loop
+    commit(stage, ordinal);
 
     //--------------------------------------------------------------------------
     // Initialize renderer
@@ -301,7 +385,6 @@ int main(int argc, char* argv[]) {
 
     // Attach stage to renderer
     rtx(ovrtx_attach_ovstage(renderer, stage), "attach stage", *pLogger);
-    wait(renderer, ovrtx_update_from_stage(renderer, ordinal), "update renderer from stage", *pLogger);
 
     //--------------------------------------------------------------------------
     // Render loop
@@ -311,11 +394,17 @@ int main(int argc, char* argv[]) {
     pLogger->info(fmt::format("Running {} frames with {} render products.", frameCount, renderProducts.size()));
     for (int frame = 0; frame < frameCount; ++frame) {
         const auto frameStart = std::chrono::steady_clock::now();
-        pUsdManager->onUpdateFrame(viewports, false);
+        pUsdManager->onUpdateFrame(viewports, waitForLoadingTiles);
+        flushTiles(stage, subsystem, ordinal);
+        rtx(ovrtx_update_from_stage(renderer, ordinal), "update renderer from stage", *pLogger);
 
         ovrtx_step_result_handle_t result{};
         const auto step = ovrtx_step_with_stage(renderer, renderProductSet, frameDuration.count(), ordinal, &result);
         wait(renderer, step, "render frame", *pLogger);
+        if (outputPath && frame == frameCount - 1) {
+            // Save the last frame
+            saveFrame(renderer, result, outputPath, *pLogger);
+        }
         rtx(ovrtx_destroy_results(renderer, result), "release frame", *pLogger);
         std::this_thread::sleep_until(frameStart + frameDuration);
     }
@@ -323,10 +412,27 @@ int main(int argc, char* argv[]) {
     //--------------------------------------------------------------------------
     // Destroy
     //--------------------------------------------------------------------------
+    pUsdManager.reset();
+    pContext->waitForAsyncDestruction();
+    flushTiles(stage, subsystem, ordinal);
+    pContext.reset();
+
     rtx(ovrtx_detach_ovstage(renderer), "detach stage", *pLogger);
     rtx(ovrtx_destroy_renderer(renderer), "destroy renderer", *pLogger);
-    check(ovstage_destroy_instance(stage), "destroy stage", *pLogger);
-    check(ovstage_shutdown(), "shut down ovstage", *pLogger);
+    check(ovstage_destroy_instance(stage), "destroy stage");
+    check(ovstage_shutdown(), "shut down ovstage");
 
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    auto pLogger = std::make_shared<BasicLogger>();
+    try {
+        return run(argc, argv, pLogger);
+    } catch (const std::runtime_error& e) {
+        pLogger->error("{}", e.what());
+        return 1;
+    }
 }

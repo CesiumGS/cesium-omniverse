@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace CesiumUtility {
 class CreditSystem;
@@ -14,6 +15,7 @@ class AsyncSystem;
 class IAssetAccessor;
 class ICacheDatabase;
 class ITaskProcessor;
+template <typename T> class SharedFuture;
 } // namespace CesiumAsync
 
 namespace cesium::omniverse {
@@ -54,6 +56,9 @@ class Context {
     void clear();
     void clearAccessorCache();
 
+    void registerAsyncDestruction(const CesiumAsync::SharedFuture<void>& future);
+    void waitForAsyncDestruction();
+
     void onUpdateFrame();
 
     [[nodiscard]] RenderStatistics getRenderStatistics() const;
@@ -70,6 +75,7 @@ class Context {
     std::unique_ptr<CesiumAssetRegistry> _pAssetRegistry;
     std::unique_ptr<CesiumIonSessionManager> _pCesiumIonSessionManager;
     std::shared_ptr<CesiumAsync::IAssetAccessor> _pAssetAccessor;
+    std::vector<CesiumAsync::SharedFuture<void>> _asyncDestructionFutures;
 
     int64_t _contextId;
 };

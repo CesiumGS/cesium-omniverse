@@ -4,6 +4,9 @@
 
 #include <filesystem>
 #include <memory>
+#include <vector>
+
+struct ovstage_instance_t;
 
 namespace cesium::omniverse {
 
@@ -12,11 +15,15 @@ class ILogger;
 class BasicLogger;
 class OvstageBroadcast;
 class OvstageSettings;
+struct OvstageTile;
 class SubsystemPrepareRendererResources;
 
 class OvstageSubsystem final : public ISubsystem {
   public:
     OvstageSubsystem(Context* pContext, const std::filesystem::path& cesiumMdlPath);
+
+    void registerTile(const std::shared_ptr<OvstageTile>& tile);
+    void flush(ovstage_instance_t* stage, int64_t ordinal);
 
     void clear() override;
     void applyDebugSettings(const DebugSettings& debugSettings) override;
@@ -67,6 +74,8 @@ class OvstageSubsystem final : public ISubsystem {
   private:
     Context* _pContext;
     std::shared_ptr<BasicLogger> _pLogger;
+    std::vector<std::shared_ptr<OvstageTile>> _tiles;
+    uint64_t _nextMeshId = 0;
 };
 
 } // namespace cesium::omniverse

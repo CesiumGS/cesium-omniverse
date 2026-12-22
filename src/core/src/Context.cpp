@@ -19,6 +19,7 @@
 
 #include <CesiumAsync/AsyncSystem.h>
 #include <CesiumAsync/CachingAssetAccessor.h>
+#include <CesiumAsync/SharedFuture.h>
 #include <CesiumAsync/SqliteCache.h>
 #include <CesiumCurl/CurlAssetAccessor.h>
 #include <CesiumGltfConverters/registerAllConverterTypes.h>
@@ -175,6 +176,20 @@ void Context::clear() {
 void Context::clearAccessorCache() {
     if (_pCacheDatabase) {
         _pCacheDatabase->clearAll();
+    }
+}
+
+void Context::registerAsyncDestruction(const CesiumAsync::SharedFuture<void>& future) {
+    std::erase_if(_asyncDestructionFutures, [](const auto& f) { return f.isReady(); });
+    _asyncDestructionFutures.push_back(future);
+}
+
+void Context::waitForAsyncDestruction() {
+    while (!_asyncDestructionFutures.empty()) {
+        // Main-thread callbacks may register more futures while we wait.
+        auto future = std::move(_asyncDestructionFutures.back());
+        _asyncDestructionFutures.pop_back();
+        future.waitInMainThread();
     }
 }
 
