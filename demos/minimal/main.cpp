@@ -5,6 +5,8 @@
 #include <cesium/omniverse/ILogger.h>
 #include <cesium/omniverse/OvstageSubsystem.h>
 #include <cesium/omniverse/UsdManager.h>
+#include <cesium/omniverse/UsdUtil.h>
+#include <cesium/omniverse/Viewport.h>
 #include <ovrtx/ovrtx.h>
 #include <ovrtx/ovrtx_config.h>
 #include <ovstage/ovstage.h>
@@ -15,9 +17,13 @@
 #pragma warning(disable : 4244 4305 4100 4201 4127 4251)
 #endif
 
+#include <pxr/base/gf/camera.h>
+#include <pxr/base/gf/frustum.h>
+#include <pxr/base/gf/vec2i.h>
 #include <pxr/base/plug/registry.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdUtils/stageCache.h>
 
 #ifdef CESIUM_OMNI_MSVC
@@ -32,6 +38,8 @@
 using namespace cesium::omniverse;
 
 namespace {
+const pxr::GfVec2i defaultResolution(1920, 1080);
+
 ovx_string_t view(std::string_view s) {
     return {s.data(), s.size()};
 }
@@ -96,7 +104,7 @@ void addRenderProduct(
         R"(#usda 1.0
 def RenderProduct "{}"
 {{
-    uniform int2 resolution = (1920, 1080)
+    uniform int2 resolution = ({}, {})
     rel camera = <{}>
     rel orderedVars = <LdrColor>
 
@@ -107,6 +115,8 @@ def RenderProduct "{}"
 }}
 )",
         product.GetName(),
+        defaultResolution[0],
+        defaultResolution[1],
         camera.GetString());
     wait(
         stage,
@@ -114,6 +124,39 @@ def RenderProduct "{}"
         "add render product",
         logger);
     wait(stage, ovstage_population_apply_usd_changes(stage, ordinal), "populate render product", logger);
+}
+
+void addViewport(
+    std::vector<Viewport>& viewports,
+    const pxr::UsdPrim& cameraPrim,
+    const pxr::GfVec2i& resolution,
+    ILogger& logger) {
+    const pxr::UsdGeomCamera camera(cameraPrim);
+    if (!camera || resolution[0] <= 0 || resolution[1] <= 0) {
+        logger.warn("Skipping Cesium viewport with invalid camera or resolution.");
+        return;
+    }
+
+    auto lens = camera.GetCamera(pxr::UsdTimeCode(0.0));
+    if (lens.GetProjection() != pxr::GfCamera::Perspective) {
+        logger.warn(fmt::format("Skipping non-perspective Cesium camera {}", cameraPrim.GetPath().GetString()));
+        return;
+    }
+
+    // Match USD's default expandAperture policy for square pixels.
+    const float aspect = static_cast<float>(resolution[0]) / static_cast<float>(resolution[1]);
+    if (aspect > lens.GetAspectRatio()) {
+        lens.SetHorizontalAperture(lens.GetVerticalAperture() * aspect);
+    } else {
+        lens.SetVerticalAperture(lens.GetHorizontalAperture() / aspect);
+    }
+    const auto frustum = lens.GetFrustum();
+    viewports.push_back(Viewport{
+        UsdUtil::usdToGlmMatrix(frustum.ComputeViewMatrix()),
+        UsdUtil::usdToGlmMatrix(frustum.ComputeProjectionMatrix()),
+        static_cast<double>(resolution[0]),
+        static_cast<double>(resolution[1]),
+    });
 }
 
 } // namespace
@@ -214,9 +257,18 @@ int main(int argc, char* argv[]) {
     // Find cameras and render products in USD stage
     pxr::SdfPath cameraPath;
     std::vector<pxr::SdfPath> renderProductPaths;
+    std::vector<Viewport> viewports;
     for (const auto& prim : usdStage->Traverse()) {
         if (prim.GetTypeName() == "RenderProduct") {
             renderProductPaths.push_back(prim.GetPath());
+            pxr::SdfPathVector cameras;
+            pxr::GfVec2i resolution;
+            if (!prim.GetRelationship(pxr::TfToken("camera")).GetForwardedTargets(&cameras) || cameras.size() != 1 ||
+                !prim.GetAttribute(pxr::TfToken("resolution")).Get(&resolution)) {
+                pLogger->warn(fmt::format("Cannot resolve camera or resolution for {}", prim.GetPath().GetString()));
+                continue;
+            }
+            addViewport(viewports, usdStage->GetPrimAtPath(cameras.front()), resolution, *pLogger);
         } else if (prim.GetTypeName() == "Camera" && cameraPath.IsEmpty()) {
             cameraPath = prim.GetPath();
         }
@@ -230,6 +282,7 @@ int main(int argc, char* argv[]) {
         }
         addRenderProduct(stage, renderProductPath, cameraPath, ordinal, *pLogger);
         renderProductPaths.push_back(renderProductPath);
+        addViewport(viewports, usdStage->GetPrimAtPath(cameraPath), defaultResolution, *pLogger);
     }
 
     // Seal the stage
@@ -258,7 +311,7 @@ int main(int argc, char* argv[]) {
     pLogger->info(fmt::format("Running {} frames with {} render products.", frameCount, renderProducts.size()));
     for (int frame = 0; frame < frameCount; ++frame) {
         const auto frameStart = std::chrono::steady_clock::now();
-        pUsdManager->onUpdateFrame({}, false);
+        pUsdManager->onUpdateFrame(viewports, false);
 
         ovrtx_step_result_handle_t result{};
         const auto step = ovrtx_step_with_stage(renderer, renderProductSet, frameDuration.count(), ordinal, &result);
