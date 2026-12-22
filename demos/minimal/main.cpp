@@ -52,7 +52,7 @@ void check(ovstage_api_status_t status, std::string_view what, ILogger& logger) 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    // Create context (Cesium)
+    // Create cesium context
     auto pLogger = std::make_shared<BasicLogger>();
     if (argc != 2) {
         pLogger->error("Usage: cesium-ovstage-minimal <usd-file>");
@@ -68,14 +68,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const auto schemaPath = executableDirectory.parent_path() / "plugins/CesiumUsdSchemas/resources/plugInfo.json";
-    auto& registry = pxr::PlugRegistry::GetInstance();
-    registry.RegisterPlugins(schemaPath.string());
-    if (!registry.GetPluginWithName("CesiumUsdSchemas")) {
-        pLogger->error(fmt::format("Could not register Cesium USD schemas from {}", schemaPath.string()));
-        return 1;
-    }
-
     auto cesiumMdlPath = executableDirectory / "cesium" / "cesium.mdl";
     auto& cesiumCacheDirectory = executableDirectory;
 
@@ -84,6 +76,16 @@ int main(int argc, char* argv[]) {
     };
 
     auto pContext = std::make_unique<Context>(makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
+
+    // Register cesium schemas and create USD stage
+    const auto schemaPath = executableDirectory.parent_path() / "plugins/CesiumUsdSchemas/resources/plugInfo.json";
+    auto& registry = pxr::PlugRegistry::GetInstance();
+    registry.RegisterPlugins(schemaPath.string());
+    if (!registry.GetPluginWithName("CesiumUsdSchemas")) {
+        pLogger->error(fmt::format("Could not register Cesium USD schemas from {}", schemaPath.string()));
+        return 1;
+    }
+
     auto pUsdManager = std::make_unique<UsdManager>(pContext.get());
 
     auto usdStage = pxr::UsdStage::Open(argv[1]);
@@ -95,7 +97,7 @@ int main(int argc, char* argv[]) {
     auto stageId = pxr::UsdUtilsStageCache::Get().Insert(usdStage).ToLongInt();
     pUsdManager->onUsdStageChanged(stageId);
 
-    // Create RTX renderer
+    // Create renderer
     auto rtxRoot = ovrtx_config_entry_binary_package_root_path(view(OVX_CONFIG_EXECUTABLE_DIR_TOKEN "/ovrtx"));
     auto rtxConfig = ovrtx_config_t{&rtxRoot, 1};
     rtx(ovrtx_register_schema_paths(&rtxConfig), "register schemas", *pLogger);
