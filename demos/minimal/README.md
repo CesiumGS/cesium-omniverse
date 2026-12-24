@@ -24,4 +24,4 @@ Raster overlays support up to 16 imagery layers and 16 clipping layers per mater
 
 ## Using the installed SDK
 
-See [Using the Ovstage SDK in your application](../../docs/ovstage.md) for installation instructions, a standalone CMake example, and the stage lifecycle.
+See [Using the Ovstage SDK in your application](../../docs/ovstage/README.md) for installation instructions, a standalone CMake example, and the stage lifecycle.

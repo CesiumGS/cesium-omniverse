@@ -1,10 +1,10 @@
 # Cesium Ovstage
 
-Cesium Ovstage provides a [C API](../include/cesium/omniverse/CesiumOmniverseOvstage.h) for streaming 3D Tiles into an ovstage instance. The application owns the ovstage instance, commits stage changes, and renders the result.
+Cesium Ovstage provides a [C API](../../include/cesium/omniverse/CesiumOmniverseOvstage.h) for streaming 3D Tiles into an ovstage instance. The application owns the ovstage instance, commits stage changes, and renders the result.
 
 There are two ways to populate a scene:
 
-1. The application passes a USD stage containing `Cesium*` prim types to Cesium. Cesium converts these into an internal representation and manages tile streaming with [Cesium Native](https://github.com/CesiumGs/cesium-native). Streamed geometry and materials are then populated into ovstage. This approach is essentially the same as the Kit extension. See [Cesium Omniverse Samples](https://github.com/CesiumGs/cesium-omniverse-samples) for example USD files and [cesium_schemas.usda](../exts/cesium.usd.plugins/schemas/cesium_schemas.usda) for the full USD schema.
+1. The application passes a USD stage containing `Cesium*` prim types to Cesium. Cesium converts these into an internal representation and manages tile streaming with [Cesium Native](https://github.com/CesiumGs/cesium-native). Streamed geometry and materials are then populated into ovstage. This approach is essentially the same as the Kit extension. See [Cesium Omniverse Samples](https://github.com/CesiumGs/cesium-omniverse-samples) for example USD files and [cesium_schemas.usda](../../exts/cesium.usd.plugins/schemas/cesium_schemas.usda) for the full USD schema.
 2. The application manages Cesium resources programmatically. **This is not yet implemented.**
 
 The setup instructions below cover how to build Cesium Ovstage and use it in your application.
@@ -18,7 +18,7 @@ The host supplies both the OpenUSD and Ovstage SDKs to Cesium Ovstage. These mus
 * **Ovstage 0.4.0**
 
 
-Follow [Developer Setup](./developer-setup/README.md) for prerequisites, then run these commands from the repository root:
+Follow [Developer Setup](../developer-setup/README.md) for prerequisites, then run these commands from the repository root:
 
 ```sh
 export CESIUM_ROOT="$PWD/build/cesium-ovstage"
@@ -158,10 +158,10 @@ mkdir -p cache
 
 ## Demo applications
 
-- [Minimal](../demos/minimal/README.md) renders a USD scene headlessly for 120 frames and can save the final frame as a PNG.
-- [Viewer](../demos/viewer/README.md) opens an interactive window and streams tiles as you fly around the scene.
+- [Minimal](../../demos/minimal/README.md) renders a USD scene headlessly for 120 frames and can save the final frame as a PNG.
+- [Viewer](../../demos/viewer/README.md) opens an interactive window and streams tiles as you fly around the scene.
 
-Both demos use the same [stage and rendering code](../demos/common/Application.cpp). When integrating a real scene:
+Both demos use the same [stage and rendering code](../../demos/common/Application.cpp). When integrating a real scene:
 
 - Register the schemas **before** calling `pxr::UsdStage::Open`. Populate Ovstage from the same file and wait for completion before attaching.
 - Each frame, pass `views.data()` and `views.size()` instead of `nullptr, 0`. Each `cesium_viewport_t` needs positive pixel dimensions and column-major view and projection matrices.
