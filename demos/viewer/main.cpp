@@ -4,26 +4,24 @@
 
 #include <CesiumUtility/ScopeGuard.h>
 #include <GLFW/glfw3.h>
-#include <cesium/omniverse/BasicLogger.h>
 #include <cuda_kernel.hpp>
+#include <fmt/format.h>
 
 #include <chrono>
-#include <memory>
 #include <optional>
 #include <stdexcept>
 
 using namespace cesium::omniverse;
 
 int main(int argc, char* argv[]) {
-    auto pLogger = std::make_shared<BasicLogger>();
     if (argc != 2 || argv[1][0] == '-') {
-        pLogger->error("Usage: cesium-ovstage-viewer <usd-file>");
+        fmt::print(stderr, "Usage: cesium-ovstage-viewer <usd-file>\n");
         return 1;
     }
 
     try {
         cuda_apply_scheduling_workaround();
-        demo::Application app(argv[1], pLogger);
+        demo::Application app(argv[1]);
         glfwSetErrorCallback([](int code, const char* message) { fmt::print(stderr, "GLFW {}: {}\n", code, message); });
         if (!glfwInit()) {
             throw std::runtime_error("Could not initialize GLFW");
@@ -42,7 +40,7 @@ int main(int argc, char* argv[]) {
             return app.enableCameraControl(frame.getColorOutput().productPath);
         }();
         demo::CameraController controller(window, camera);
-        pLogger->info("Viewer ready. Press Escape to close.");
+        fmt::print(stderr, "Viewer ready. Press Escape to close.\n");
         using Clock = std::chrono::steady_clock;
         auto previous = Clock::now();
         auto sampleStart = previous;
@@ -87,7 +85,7 @@ int main(int argc, char* argv[]) {
             }
         }
     } catch (const std::runtime_error& e) {
-        pLogger->error("{}", e.what());
+        fmt::print(stderr, "{}\n", e.what());
         return 1;
     }
     return 0;

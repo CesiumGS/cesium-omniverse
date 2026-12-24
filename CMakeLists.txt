@@ -703,6 +703,13 @@ install(
     EXCLUDE_FROM_ALL)
 
 install(
+    FILES "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.plugInfo.json.install"
+    DESTINATION "plugins/CesiumUsdSchemas/resources/"
+    RENAME "plugInfo.json"
+    COMPONENT ovstage
+    EXCLUDE_FROM_ALL)
+
+install(
     FILES "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.generatedSchema.usda.kit"
     DESTINATION "${KIT_EXTENSION_PLUGINS_PATH}/CesiumUsdSchemas/resources/"
     RENAME "generatedSchema.usda"
@@ -713,6 +720,13 @@ install(
     DESTINATION "plugins/CesiumUsdSchemas/resources/"
     RENAME "generatedSchema.usda"
     COMPONENT kit-lib
+    EXCLUDE_FROM_ALL)
+
+install(
+    FILES "${PROJECT_BINARY_DIR}/CesiumUsdSchemas.generatedSchema.usda.install"
+    DESTINATION "plugins/CesiumUsdSchemas/resources/"
+    RENAME "generatedSchema.usda"
+    COMPONENT ovstage
     EXCLUDE_FROM_ALL)
 
 install(

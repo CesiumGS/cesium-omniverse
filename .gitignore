@@ -83,3 +83,5 @@ carb_settings.txt
 
 # Fabric stage from Cesium Power Tools extension
 fabric_stage.txt
+
+/install*

@@ -44,17 +44,4 @@ void wait(ovstage_instance_t* stage, ovstage_enqueue_result_t op, std::string_vi
     check(ovstage_release_op(stage, op.op_index), "release stage operation");
 }
 
-void wait(ovstage_instance_t* stage, ovstage_population_enqueue_result_t op, std::string_view what) {
-    ovstage_population_op_wait_result_t result{};
-    if (op.status != OVSTAGE_OK ||
-        ovstage_population_wait_op(stage, op.op_index, OVSTAGE_TIMEOUT_INFINITE, &result) != OVSTAGE_OK ||
-        result.error_op_id_count) {
-        const auto error = result.error_op_id_count ? ovstage_population_get_last_op_error(result.error_op_ids[0])
-                                                    : ovstage_population_get_last_error();
-        const auto detail =
-            error.ptr ? std::string_view(error.ptr, error.length) : std::string_view("Population failed");
-        throw std::runtime_error(fmt::format("{}: {}", what, detail));
-    }
-}
-
 } // namespace cesium::omniverse::OvstageUtil

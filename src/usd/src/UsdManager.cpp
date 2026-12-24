@@ -59,11 +59,7 @@ void UsdManager::reloadStage() {
     }
 }
 
-void UsdManager::onUsdStageChanged(int64_t usdStageId) {
-    if (_usdStageId == usdStageId) {
-        return;
-    }
-
+void UsdManager::detachStage() {
     // Remove references to the old stage
     _pUsdStage = nullptr;
     _pContext->getSubsystem().releaseStage();
@@ -71,6 +67,14 @@ void UsdManager::onUsdStageChanged(int64_t usdStageId) {
 
     // Now it's safe to clear anything else that references the old stage
     clearStage();
+}
+
+void UsdManager::onUsdStageChanged(int64_t usdStageId) {
+    if (_usdStageId == usdStageId) {
+        return;
+    }
+
+    detachStage();
 
     if (usdStageId > 0) {
         _pUsdStage =

@@ -6,7 +6,7 @@ function(setup_lib)
         ""
         ""
         "TARGET_NAME;TYPE"
-        "SOURCES;INCLUDE_DIRS;PRIVATE_INCLUDE_DIRS;LIBRARIES;ADDITIONAL_LIBRARIES;ADDITIONAL_LINK_DIRECTORIES;DEPENDENCIES;CXX_FLAGS;CXX_FLAGS_DEBUG;CXX_DEFINES;CXX_DEFINES_DEBUG"
+        "SOURCES;INCLUDE_DIRS;PRIVATE_INCLUDE_DIRS;LIBRARIES;PRIVATE_LIBRARIES;ADDITIONAL_LIBRARIES;ADDITIONAL_LINK_DIRECTORIES;DEPENDENCIES;CXX_FLAGS;CXX_FLAGS_DEBUG;CXX_DEFINES;CXX_DEFINES_DEBUG"
         ${ARGN})
 
     if(_TYPE)
@@ -23,7 +23,7 @@ function(setup_lib)
         add_dependencies(${_TARGET_NAME} ${_DEPENDENCIES})
     endif()
 
-    add_dependencies(${_TARGET_NAME} ${_LIBRARIES})
+    add_dependencies(${_TARGET_NAME} ${_LIBRARIES} ${_PRIVATE_LIBRARIES})
 
     target_sources(${_TARGET_NAME} PRIVATE ${_SOURCES})
 
@@ -38,7 +38,10 @@ function(setup_lib)
 
     # Eventually we should mark all third party libraries not in the public API as PRIVATE.
     # Note that third party libraries in the public API will need to be installed.
-    target_link_libraries(${_TARGET_NAME} PUBLIC ${_LIBRARIES})
+    target_link_libraries(
+        ${_TARGET_NAME}
+        PUBLIC ${_LIBRARIES}
+        PRIVATE ${_PRIVATE_LIBRARIES})
 
     if(CESIUM_OMNI_ENABLE_COVERAGE AND NOT WIN32)
         target_link_libraries(${_TARGET_NAME} PUBLIC gcov)

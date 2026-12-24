@@ -32,6 +32,7 @@ class UsdManager {
 
     void clearStage();
     void reloadStage();
+    void detachStage();
 
     void clear();
     void reload();

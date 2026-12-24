@@ -12,8 +12,21 @@ setup_lib(
         "${CMAKE_CURRENT_LIST_DIR}"
     LIBRARIES
         CesiumOmniverseOvstage
+        CesiumUtility
         ovrtx::ovrtx_static
         ovstage::ovstage_static
+    PRIVATE_LIBRARIES
+        CesiumImage
+        usd_usd
+        usd_usdGeom
+        usd_usdUtils
+        usd_sdf
+        usd_gf
+        usd_plug
+        usd_tf
+        usd_python
+        python312
+        tbb
     CXX_FLAGS
         ${CESIUM_OMNI_CXX_FLAGS}
     CXX_FLAGS_DEBUG

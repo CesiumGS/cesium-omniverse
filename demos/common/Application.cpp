@@ -3,16 +3,11 @@
 #include <CesiumImage/ImageAsset.h>
 #include <CesiumImage/ImageManipulation.h>
 #include <CesiumUtility/ScopeGuard.h>
-#include <cesium/omniverse/BasicTaskProcessor.h>
-#include <cesium/omniverse/Context.h>
-#include <cesium/omniverse/FilesystemUtil.h>
-#include <cesium/omniverse/ILogger.h>
-#include <cesium/omniverse/OvstageSubsystem.h>
-#include <cesium/omniverse/OvstageUtil.h>
-#include <cesium/omniverse/UsdManager.h>
-#include <cesium/omniverse/UsdUtil.h>
+#include <fmt/format.h>
 #include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <ovrtx/ovrtx_config.h>
+#include <ovstage/ovstage_population.h>
 
 #ifdef CESIUM_OMNI_MSVC
 #pragma warning(push)
@@ -26,6 +21,7 @@
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdUtils/stageCache.h>
 
 #ifdef CESIUM_OMNI_MSVC
@@ -38,7 +34,6 @@
 #include <fstream>
 #include <stdexcept>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -46,13 +41,58 @@ namespace cesium::omniverse::demo {
 namespace {
 const pxr::GfVec2i defaultResolution(1920, 1080);
 
-using OvstageUtil::check;
-using OvstageUtil::view;
-using OvstageUtil::wait;
+ovx_string_t view(std::string_view s) {
+    return {s.data(), s.size()};
+}
+
+void check(cesium_result_t result) {
+    if (result != CESIUM_SUCCESS) {
+        throw std::runtime_error(cesium_get_last_error());
+    }
+}
+
+pxr::UsdStageRefPtr findStage(long id) {
+    auto stage = pxr::UsdUtilsStageCache::Get().Find(pxr::UsdStageCache::Id::FromLongInt(id));
+    if (!stage) {
+        throw std::runtime_error("USD stage is no longer cached");
+    }
+    return stage;
+}
 
 [[noreturn]] void fail(std::string_view what, ovx_string_t detail) {
     const auto message = detail.ptr ? std::string_view(detail.ptr, detail.length) : std::string_view{};
     throw std::runtime_error(fmt::format("{}: {}", what, message));
+}
+
+void check(ovstage_api_status_t status, std::string_view what) {
+    if (status != OVSTAGE_OK) {
+        fail(what, ovstage_get_last_error());
+    }
+}
+
+void wait(ovstage_instance_t* stage, ovstage_enqueue_result_t op, std::string_view what) {
+    check(op.status, what);
+    ovstage_op_wait_result_t result{};
+    CesiumUtility::ScopeGuard release([&] {
+        if (ovstage_release_op(stage, op.op_index) != OVSTAGE_OK) {
+            fmt::print(stderr, "Failed to release Ovstage operation\n");
+        }
+    });
+    check(ovstage_wait_op(stage, op.op_index, OVSTAGE_TIMEOUT_INFINITE, &result), what);
+    if (result.error_op_id_count) {
+        fail(what, ovstage_get_last_op_error(stage, result.error_op_ids[0]));
+    }
+}
+
+void wait(ovstage_instance_t* stage, ovstage_population_enqueue_result_t op, std::string_view what) {
+    ovstage_population_op_wait_result_t result{};
+    if (op.status != OVSTAGE_OK ||
+        ovstage_population_wait_op(stage, op.op_index, OVSTAGE_TIMEOUT_INFINITE, &result) != OVSTAGE_OK) {
+        fail(what, ovstage_population_get_last_error());
+    }
+    if (result.error_op_id_count) {
+        fail(what, ovstage_population_get_last_op_error(result.error_op_ids[0]));
+    }
 }
 
 template <typename Result> void rtx(Result result, std::string_view what) {
@@ -70,11 +110,11 @@ void wait(ovrtx_renderer_t* renderer, ovrtx_enqueue_result_t op, const char* wha
     }
 }
 
-template <typename Action> void cleanup(ILogger& logger, Action action) {
+template <typename Action> void cleanup(Action action) {
     try {
         action();
     } catch (const std::runtime_error& e) {
-        logger.error("{}", e.what());
+        fmt::print(stderr, "{}\n", e.what());
     }
 }
 
@@ -108,27 +148,26 @@ def RenderProduct "{}"
     wait(stage, ovstage_population_apply_usd_changes(stage, ordinal), "populate render product");
 }
 
-void updateViewerProjection(Viewport& viewport, pxr::GfCamera lens) {
+void updateViewerProjection(cesium_viewport_t& viewport, pxr::GfCamera lens) {
     // OVRTX keeps horizontal FOV fixed as the framebuffer aspect ratio changes.
-    const auto aspect = static_cast<float>(viewport.width / viewport.height);
+    const auto aspect = static_cast<float>(viewport.width) / static_cast<float>(viewport.height);
     lens.SetVerticalAperture(lens.GetHorizontalAperture() / aspect);
-    viewport.projMatrix = UsdUtil::usdToGlmMatrix(lens.GetFrustum().ComputeProjectionMatrix());
+    std::copy_n(lens.GetFrustum().ComputeProjectionMatrix().GetArray(), 16, viewport.projection);
 }
 
 void addViewport(
-    std::vector<Viewport>& viewports,
+    std::vector<cesium_viewport_t>& viewports,
     const pxr::UsdPrim& cameraPrim,
-    const pxr::GfVec2i& resolution,
-    ILogger& logger) {
+    const pxr::GfVec2i& resolution) {
     const pxr::UsdGeomCamera camera(cameraPrim);
     if (!camera || resolution[0] <= 0 || resolution[1] <= 0) {
-        logger.warn("Skipping Cesium viewport with invalid camera or resolution.");
+        fmt::print(stderr, "Skipping Cesium viewport with invalid camera or resolution.\n");
         return;
     }
 
     auto lens = camera.GetCamera(pxr::UsdTimeCode(0.0));
     if (lens.GetProjection() != pxr::GfCamera::Perspective) {
-        logger.warn(fmt::format("Skipping non-perspective Cesium camera {}", cameraPrim.GetPath().GetString()));
+        fmt::print(stderr, "Skipping non-perspective Cesium camera {}\n", cameraPrim.GetPath().GetString());
         return;
     }
 
@@ -140,12 +179,12 @@ void addViewport(
         lens.SetVerticalAperture(lens.GetHorizontalAperture() / aspect);
     }
     const auto frustum = lens.GetFrustum();
-    viewports.push_back(Viewport{
-        UsdUtil::usdToGlmMatrix(frustum.ComputeViewMatrix()),
-        UsdUtil::usdToGlmMatrix(frustum.ComputeProjectionMatrix()),
-        static_cast<double>(resolution[0]),
-        static_cast<double>(resolution[1]),
-    });
+    auto& viewport = viewports.emplace_back();
+    // USD's row-vector matrices have the same storage order as column-vector GLM matrices.
+    std::copy_n(frustum.ComputeViewMatrix().GetArray(), 16, viewport.view);
+    std::copy_n(frustum.ComputeProjectionMatrix().GetArray(), 16, viewport.projection);
+    viewport.width = static_cast<uint32_t>(resolution[0]);
+    viewport.height = static_cast<uint32_t>(resolution[1]);
 }
 
 void commit(ovstage_instance_t* stage, ovstage_ordinal_t ordinal) {
@@ -199,19 +238,17 @@ void writeAttribute(
 
 } // namespace
 
-Frame::Frame(ovrtx_renderer_t* renderer, ovrtx_step_result_handle_t result, ILogger& logger)
+Frame::Frame(ovrtx_renderer_t* renderer, ovrtx_step_result_handle_t result)
     : _renderer(renderer)
-    , _result(result)
-    , _logger(logger) {}
+    , _result(result) {}
 
 Frame::Frame(Frame&& other) noexcept
     : _renderer(other._renderer)
-    , _result(std::exchange(other._result, OVRTX_INVALID_STEP_RESULT_HANDLE))
-    , _logger(other._logger) {}
+    , _result(std::exchange(other._result, OVRTX_INVALID_STEP_RESULT_HANDLE)) {}
 
 Frame::~Frame() {
     if (_result != OVRTX_INVALID_STEP_RESULT_HANDLE) {
-        cleanup(_logger, [&] { rtx(ovrtx_destroy_results(_renderer, _result), "release frame"); });
+        cleanup([&] { rtx(ovrtx_destroy_results(_renderer, _result), "release frame"); });
     }
 }
 
@@ -248,7 +285,7 @@ void Frame::withColorOutput(
     rtx(ovrtx_map_render_var_output(_renderer, getColorOutput().handle, &desc, ovrtx_timeout_infinite, &mapped),
         "map frame");
     auto unmap = [&] { rtx(ovrtx_unmap_render_var_output(_renderer, mapped.map_handle, {}), "unmap frame"); };
-    CesiumUtility::ScopeGuard guard([&] { cleanup(_logger, unmap); });
+    CesiumUtility::ScopeGuard guard([&] { cleanup(unmap); });
     read(mapped);
     guard.release();
     unmap();
@@ -264,9 +301,6 @@ void Frame::savePng(const std::filesystem::path& path) const {
             throw std::runtime_error("save frame: Expected RGBA8 output");
         }
 
-        //--------------------------------------------------------------------------
-        // Copy the pixel data into a CesiumImage
-        //--------------------------------------------------------------------------
         image.width = static_cast<int32_t>(tensor->shape[1]);
         image.height = static_cast<int32_t>(tensor->shape[0]);
         const size_t rowBytes = static_cast<size_t>(image.width) * 4;
@@ -278,17 +312,11 @@ void Frame::savePng(const std::filesystem::path& path) const {
         }
     });
 
-    //--------------------------------------------------------------------------
-    // Encode the PNG
-    //--------------------------------------------------------------------------
     const auto png = CesiumImage::ImageManipulation::savePng(image);
     if (png.empty()) {
         fail("encode PNG", view(path.string()));
     }
 
-    //--------------------------------------------------------------------------
-    // Save the file to disk
-    //--------------------------------------------------------------------------
     std::ofstream file(path, std::ios::binary);
     file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
     file.close();
@@ -297,54 +325,39 @@ void Frame::savePng(const std::filesystem::path& path) const {
     }
 }
 
-Application::Application(const std::string& usdPath, const std::shared_ptr<ILogger>& pLogger)
+Application::Application(const std::string& usdPath)
     : Application() {
-    _pLogger = pLogger;
-    auto pTaskProcessor = std::make_shared<BasicTaskProcessor>(std::thread::hardware_concurrency());
-
-    //--------------------------------------------------------------------------
-    // Create cesium context
-    //--------------------------------------------------------------------------
-    auto executableDirectory = FilesystemUtil::getExecutableDirectory();
-
-    if (executableDirectory.empty()) {
+    const auto bin = ovstage_executable_dir();
+    if (!bin.ptr) {
         throw std::runtime_error("Could not get executable directory");
     }
-
-    auto cesiumMdlPath = executableDirectory / "cesium" / "cesium.mdl";
-    if (!std::filesystem::is_regular_file(cesiumMdlPath)) {
-        throw std::runtime_error(fmt::format("Missing Cesium MDL module: {}", cesiumMdlPath.string()));
-    }
-    auto& cesiumCacheDirectory = executableDirectory;
-
-    auto makeSubsystem = [&cesiumMdlPath](Context* context) {
-        return std::make_unique<OvstageSubsystem>(context, cesiumMdlPath);
-    };
-
-    _pContext = std::make_unique<Context>(makeSubsystem, pLogger, pTaskProcessor, cesiumCacheDirectory);
+    const std::filesystem::path directory(std::string_view(bin.ptr, bin.length));
 
     //--------------------------------------------------------------------------
-    // Register cesium schemas
+    // Register the Cesium schemas before opening USD.
     //--------------------------------------------------------------------------
-    const auto schemaPath = executableDirectory.parent_path() / "plugins/CesiumUsdSchemas/resources/plugInfo.json";
     auto& registry = pxr::PlugRegistry::GetInstance();
-    registry.RegisterPlugins(schemaPath.string());
     if (!registry.GetPluginWithName("CesiumUsdSchemas")) {
-        throw std::runtime_error(fmt::format("Could not register Cesium USD schemas from {}", schemaPath.string()));
+        const auto schema = directory.parent_path() / "plugins/CesiumUsdSchemas/resources/plugInfo.json";
+        registry.RegisterPlugins(schema.string());
+        if (!registry.GetPluginWithName("CesiumUsdSchemas")) {
+            throw std::runtime_error("Could not register Cesium USD schemas from " + schema.string());
+        }
     }
 
     //--------------------------------------------------------------------------
     // Create USD stage
     //--------------------------------------------------------------------------
-    _pUsdManager = std::make_unique<UsdManager>(_pContext.get());
-
     auto usdStage = pxr::UsdStage::Open(usdPath);
     if (!usdStage) {
         throw std::runtime_error(fmt::format("Could not open USD file: {}", usdPath));
     }
 
-    const auto stageId = pxr::UsdUtilsStageCache::Get().Insert(usdStage);
-    _pUsdManager->onUsdStageChanged(stageId.ToLongInt());
+    _usdStageId = pxr::UsdUtilsStageCache::Get().Insert(usdStage).ToLongInt();
+    const auto mdlPath = (directory / "cesium/cesium.mdl").string();
+    const auto cacheDirectory = directory.string();
+    const cesium_config_t config{mdlPath.c_str(), cacheDirectory.c_str()};
+    check(cesium_context_create_instance(&config, &_cesium));
 
     //--------------------------------------------------------------------------
     // Create renderer
@@ -353,7 +366,7 @@ Application::Application(const std::string& usdPath, const std::shared_ptr<ILogg
     auto rtxConfig = ovrtx_config_t{&rtxRoot, 1};
     rtx(ovrtx_register_schema_paths(&rtxConfig), "register schemas");
 
-    pLogger->info("Creating the renderer and compiling shaders.");
+    fmt::print(stderr, "Creating the renderer and compiling shaders.\n");
 
     rtx(ovrtx_create_renderer(&rtxConfig, &_renderer), "create renderer");
 
@@ -377,6 +390,8 @@ Application::Application(const std::string& usdPath, const std::shared_ptr<ILogg
         ovstage_population_open_usd_from_file(
             _stage, view(usdPath), _ordinal, 0.0, OVSTAGE_POPULATION_DOMAIN_RENDERING),
         "open scene");
+    check(cesium_context_attach_stage(_cesium, _usdStageId, _stage));
+    _cesiumAttached = true;
 
     // Find cameras and render products in USD stage
     pxr::SdfPath cameraPath;
@@ -387,11 +402,11 @@ Application::Application(const std::string& usdPath, const std::shared_ptr<ILogg
             pxr::GfVec2i resolution;
             if (!prim.GetRelationship(pxr::TfToken("camera")).GetForwardedTargets(&cameras) || cameras.size() != 1 ||
                 !prim.GetAttribute(pxr::TfToken("resolution")).Get(&resolution)) {
-                pLogger->warn(fmt::format("Cannot resolve camera or resolution for {}", prim.GetPath().GetString()));
+                fmt::print(stderr, "Cannot resolve camera or resolution for {}\n", prim.GetPath().GetString());
                 continue;
             }
             product.viewportIndex = _viewports.size();
-            addViewport(_viewports, usdStage->GetPrimAtPath(cameras.front()), resolution, *pLogger);
+            addViewport(_viewports, usdStage->GetPrimAtPath(cameras.front()), resolution);
             if (_viewports.size() > product.viewportIndex) {
                 product.cameraPath = cameras.front().GetString();
             }
@@ -407,7 +422,7 @@ Application::Application(const std::string& usdPath, const std::shared_ptr<ILogg
             renderProductPath = pxr::SdfPath(fmt::format("/CesiumRenderProduct{}", i));
         }
         addRenderProduct(_stage, renderProductPath, cameraPath, _ordinal);
-        addViewport(_viewports, usdStage->GetPrimAtPath(cameraPath), defaultResolution, *pLogger);
+        addViewport(_viewports, usdStage->GetPrimAtPath(cameraPath), defaultResolution);
         _products.emplace_back(renderProductPath.GetString(), _viewports.empty() ? "" : cameraPath.GetString());
     }
 
@@ -434,16 +449,16 @@ Camera Application::enableCameraControl(std::string_view productPath) {
     if (selected == _products.end() || selected->cameraPath.empty()) {
         throw std::runtime_error(fmt::format("No perspective camera for render product {}", productPath));
     }
-    const auto& stage = _pUsdManager->getUsdStage();
+    const auto stage = findStage(_usdStageId);
     const pxr::UsdGeomCamera camera(stage->GetPrimAtPath(pxr::SdfPath(selected->cameraPath)));
     const auto time = pxr::UsdTimeCode(0.0);
-    const auto metersPerUnit = UsdUtil::getUsdMetersPerUnit(stage);
+    const auto metersPerUnit = pxr::UsdGeomGetStageMetersPerUnit(stage);
     if (!std::isfinite(metersPerUnit) || metersPerUnit <= 0.0) {
         throw std::runtime_error("Invalid stage metersPerUnit");
     }
-    const bool zUp = UsdUtil::getUsdUpAxis(stage) == pxr::UsdGeomTokens->z;
+    const bool zUp = pxr::UsdGeomGetStageUpAxis(stage) == pxr::UsdGeomTokens->z;
     if (!camera.GetResetXformStack()) {
-        const auto parent = UsdUtil::usdToGlmMatrix(camera.ComputeParentToWorldTransform(time));
+        const auto parent = glm::make_mat4(camera.ComputeParentToWorldTransform(time).GetArray());
         if (glm::determinant(parent) == 0.0) {
             throw std::runtime_error("Camera parent transform is not invertible");
         }
@@ -460,7 +475,7 @@ Camera Application::enableCameraControl(std::string_view productPath) {
         }
     }
     return {
-        glm::affineInverse(_viewports[selected->viewportIndex].viewMatrix),
+        glm::affineInverse(glm::make_mat4(_viewports[selected->viewportIndex].view)),
         zUp ? glm::dvec3(0, 0, 1) : glm::dvec3(0, 1, 0),
         metersPerUnit};
 }
@@ -471,7 +486,7 @@ void Application::setCameraTransform(const glm::dmat4& cameraToWorld) {
     }
     const auto viewMatrix = glm::affineInverse(cameraToWorld);
     for (const auto index : _controlledViewports) {
-        _viewports[index].viewMatrix = viewMatrix;
+        std::copy_n(glm::value_ptr(viewMatrix), 16, _viewports[index].view);
     }
     // Cesium uses a world-space view, but Ovstage composes omni:xform with the parent.
     _pendingCameraTransform = _worldToParent * cameraToWorld;
@@ -482,19 +497,18 @@ void Application::resizeRenderProduct(int width, int height) {
         throw std::runtime_error("Resizing requires an active render product and positive dimensions");
     }
     auto& viewport = _viewports[_activeProduct->viewportIndex];
-    if (viewport.width == width && viewport.height == height) {
+    if (viewport.width == static_cast<uint32_t>(width) && viewport.height == static_cast<uint32_t>(height)) {
         return;
     }
-    const auto& stage = _pUsdManager->getUsdStage();
+    const auto stage = findStage(_usdStageId);
     const pxr::UsdGeomCamera camera(stage->GetPrimAtPath(pxr::SdfPath(_activeProduct->cameraPath)));
-    viewport.width = width;
-    viewport.height = height;
+    viewport.width = static_cast<uint32_t>(width);
+    viewport.height = static_cast<uint32_t>(height);
     updateViewerProjection(viewport, camera.GetCamera(pxr::UsdTimeCode(0.0)));
     _pendingResolution = glm::ivec2(width, height);
 }
 
 void Application::flushStage() {
-    auto& subsystem = static_cast<OvstageSubsystem&>(_pContext->getSubsystem());
     ++_ordinal;
     if (_pendingCameraTransform) {
         static_assert(sizeof(glm::dmat4) == 16 * sizeof(double));
@@ -520,7 +534,7 @@ void Application::flushStage() {
             OVSTAGE_SEMANTIC_NONE);
         _pendingResolution.reset();
     }
-    subsystem.flush(_stage, _ordinal);
+    check(cesium_context_flush(_cesium, _ordinal));
     commit(_stage, _ordinal);
 }
 
@@ -528,7 +542,7 @@ Frame Application::renderFrame(
     double deltaSeconds,
     bool waitForLoadingTiles,
     const std::function<void()>& whileRendering) {
-    _pUsdManager->onUpdateFrame(_viewports, waitForLoadingTiles);
+    check(cesium_context_update(_cesium, _viewports.data(), _viewports.size(), waitForLoadingTiles));
     flushStage();
     rtx(ovrtx_update_from_stage(_renderer, _ordinal), "update renderer from stage");
 
@@ -537,48 +551,48 @@ Frame Application::renderFrame(
     const auto step = ovrtx_step_with_stage(_renderer, products, deltaSeconds, _ordinal, &result);
     CesiumUtility::ScopeGuard releaseOnFailure([&] {
         if (result != OVRTX_INVALID_STEP_RESULT_HANDLE) {
-            cleanup(*_pLogger, [&] { rtx(ovrtx_destroy_results(_renderer, result), "release frame"); });
+            cleanup([&] { rtx(ovrtx_destroy_results(_renderer, result), "release frame"); });
         }
     });
     if (whileRendering && step.status == OVRTX_API_SUCCESS) {
-        CesiumUtility::ScopeGuard drain([&] { cleanup(*_pLogger, [&] { wait(_renderer, step, "render frame"); }); });
+        CesiumUtility::ScopeGuard drain([&] { cleanup([&] { wait(_renderer, step, "render frame"); }); });
         whileRendering();
         drain.release();
     }
     wait(_renderer, step, "render frame");
     releaseOnFailure.release();
-    return Frame(_renderer, result, *_pLogger);
+    return Frame(_renderer, result);
 }
 
 Application::~Application() {
-    const auto stageId = _pUsdManager ? _pUsdManager->getUsdStageId() : 0;
-    _pUsdManager.reset();
-    if (_pContext) {
-        cleanup(*_pLogger, [&] { _pContext->waitForAsyncDestruction(); });
-        if (_attached) {
-            cleanup(*_pLogger, [&] { flushStage(); });
-        }
-        _pContext.reset();
+    if (_cesiumAttached) {
+        cleanup([&] {
+            check(cesium_context_detach_stage(_cesium, ++_ordinal));
+            commit(_stage, _ordinal);
+        });
     }
-    if (stageId) {
-        pxr::UsdUtilsStageCache::Get().Erase(pxr::UsdStageCache::Id::FromLongInt(static_cast<long>(stageId)));
+    if (_cesium) {
+        cleanup([&] { check(cesium_context_destroy_instance(_cesium)); });
+    }
+    if (_usdStageId) {
+        pxr::UsdUtilsStageCache::Get().Erase(pxr::UsdStageCache::Id::FromLongInt(_usdStageId));
     }
     if (_attached) {
-        cleanup(*_pLogger, [&] { rtx(ovrtx_detach_ovstage(_renderer), "detach stage"); });
+        cleanup([&] { rtx(ovrtx_detach_ovstage(_renderer), "detach stage"); });
     }
     if (_renderer) {
-        cleanup(*_pLogger, [&] { rtx(ovrtx_destroy_renderer(_renderer), "destroy renderer"); });
+        cleanup([&] { rtx(ovrtx_destroy_renderer(_renderer), "destroy renderer"); });
     }
     if (_stage) {
         for (auto query : {_cameraQuery, _productQuery}) {
             if (query != OVSTAGE_INVALID_QUERY_HANDLE) {
-                cleanup(*_pLogger, [&] { wait(_stage, ovstage_release_query(_stage, query), "release prim query"); });
+                cleanup([&] { wait(_stage, ovstage_release_query(_stage, query), "release prim query"); });
             }
         }
-        cleanup(*_pLogger, [&] { check(ovstage_destroy_instance(_stage), "destroy stage"); });
+        cleanup([&] { check(ovstage_destroy_instance(_stage), "destroy stage"); });
     }
     if (_initialized) {
-        cleanup(*_pLogger, [&] { check(ovstage_shutdown(), "shut down ovstage"); });
+        cleanup([&] { check(ovstage_shutdown(), "shut down ovstage"); });
     }
 }
 

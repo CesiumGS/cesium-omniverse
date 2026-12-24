@@ -14,10 +14,12 @@ setup_lib(
         ${SOURCES}
     INCLUDE_DIRS
         "${PROJECT_SOURCE_DIR}/include"
+    PRIVATE_INCLUDE_DIRS
         "${CMAKE_CURRENT_LIST_DIR}/include"
     LIBRARIES
-        CesiumOmniverseUsd
         ovstage::ovstage
+    PRIVATE_LIBRARIES
+        CesiumOmniverseUsd
     CXX_FLAGS
         ${CESIUM_OMNI_CXX_FLAGS}
     CXX_FLAGS_DEBUG

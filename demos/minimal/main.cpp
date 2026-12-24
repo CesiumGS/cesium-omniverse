@@ -1,9 +1,8 @@
 #include "Application.h"
 
-#include <cesium/omniverse/BasicLogger.h>
+#include <fmt/format.h>
 
 #include <chrono>
-#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <thread>
@@ -11,7 +10,6 @@
 using namespace cesium::omniverse;
 
 int main(int argc, char* argv[]) {
-    auto pLogger = std::make_shared<BasicLogger>();
     bool waitForLoadingTiles = false;
     const char* outputPath = nullptr;
     const char* usdPath = nullptr;
@@ -24,20 +22,21 @@ int main(int argc, char* argv[]) {
         } else if (!arg.starts_with("-") && !usdPath) {
             usdPath = argv[i];
         } else {
-            pLogger->error("Unexpected argument: {}", arg);
+            fmt::print(stderr, "Unexpected argument: {}\n", arg);
             return 1;
         }
     }
     if (!usdPath || (outputPath && !std::string_view(outputPath).ends_with(".png"))) {
-        pLogger->error("Usage: cesium-ovstage-minimal <usd-file> [--wait-for-loading-tiles] [--output frame.png]");
+        fmt::print(
+            stderr, "Usage: cesium-ovstage-minimal <usd-file> [--wait-for-loading-tiles] [--output frame.png]\n");
         return 1;
     }
 
     try {
-        demo::Application app(usdPath, pLogger);
+        demo::Application app(usdPath);
         constexpr int frameCount = 120;
         constexpr auto frameDuration = std::chrono::seconds(1) / 60.0;
-        pLogger->info("Running {} frames with {} render products.", frameCount, app.getRenderProductCount());
+        fmt::print(stderr, "Running {} frames with {} render products.\n", frameCount, app.getRenderProductCount());
         for (int i = 0; i < frameCount; ++i) {
             const auto frameStart = std::chrono::steady_clock::now();
             {
@@ -49,7 +48,7 @@ int main(int argc, char* argv[]) {
             std::this_thread::sleep_until(frameStart + frameDuration);
         }
     } catch (const std::runtime_error& e) {
-        pLogger->error("{}", e.what());
+        fmt::print(stderr, "{}\n", e.what());
         return 1;
     }
     return 0;

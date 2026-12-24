@@ -1,22 +1,16 @@
 #pragma once
 
-#include <cesium/omniverse/Viewport.h>
+#include <cesium/omniverse/CesiumOmniverseOvstage.h>
+#include <glm/glm.hpp>
 #include <ovrtx/ovrtx.h>
 #include <ovstage/ovstage.h>
 
 #include <filesystem>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
-
-namespace cesium::omniverse {
-class Context;
-class ILogger;
-class UsdManager;
-} // namespace cesium::omniverse
 
 namespace cesium::omniverse::demo {
 
@@ -47,16 +41,15 @@ class Frame {
 
   private:
     friend class Application;
-    Frame(ovrtx_renderer_t* renderer, ovrtx_step_result_handle_t result, ILogger& logger);
+    Frame(ovrtx_renderer_t* renderer, ovrtx_step_result_handle_t result);
 
     ovrtx_renderer_t* _renderer;
     ovrtx_step_result_handle_t _result;
-    ILogger& _logger;
 };
 
 class Application {
   public:
-    Application(const std::string& usdPath, const std::shared_ptr<ILogger>& pLogger);
+    explicit Application(const std::string& usdPath);
     ~Application();
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
@@ -76,15 +69,15 @@ class Application {
     Application() = default;
     void flushStage();
 
-    std::shared_ptr<ILogger> _pLogger;
-    std::unique_ptr<Context> _pContext;
-    std::unique_ptr<UsdManager> _pUsdManager;
+    cesium_context_t* _cesium = nullptr;
+    long _usdStageId = 0;
+    bool _cesiumAttached = false;
     ovrtx_renderer_t* _renderer = nullptr;
     ovstage_instance_t* _stage = nullptr;
     bool _initialized = false;
     bool _attached = false;
     ovstage_ordinal_t _ordinal = 1;
-    std::vector<Viewport> _viewports;
+    std::vector<cesium_viewport_t> _viewports;
     struct RenderProduct {
         std::string path;
         std::string cameraPath;
