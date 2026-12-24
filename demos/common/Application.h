@@ -35,6 +35,7 @@ class Frame {
   public:
     ~Frame();
     Frame(const Frame&) = delete;
+    Frame(Frame&& other) noexcept;
     Frame& operator=(const Frame&) = delete;
 
     [[nodiscard]] ColorOutput getColorOutput() const;
@@ -67,8 +68,9 @@ class Application {
     void setCameraTransform(const glm::dmat4& cameraToWorld);
     void resizeRenderProduct(int width, int height);
 
-    // Release the frame before rendering the next one or destroying the application.
-    [[nodiscard]] Frame renderFrame(double deltaSeconds, bool waitForLoadingTiles);
+    // The previous frame can be consumed while the next step runs. Release all frames before shutdown.
+    [[nodiscard]] Frame
+    renderFrame(double deltaSeconds, bool waitForLoadingTiles, const std::function<void()>& whileRendering = {});
 
   private:
     Application() = default;

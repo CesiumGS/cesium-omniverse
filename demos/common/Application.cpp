@@ -39,6 +39,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace cesium::omniverse::demo {
@@ -203,8 +204,15 @@ Frame::Frame(ovrtx_renderer_t* renderer, ovrtx_step_result_handle_t result, ILog
     , _result(result)
     , _logger(logger) {}
 
+Frame::Frame(Frame&& other) noexcept
+    : _renderer(other._renderer)
+    , _result(std::exchange(other._result, OVRTX_INVALID_STEP_RESULT_HANDLE))
+    , _logger(other._logger) {}
+
 Frame::~Frame() {
-    cleanup(_logger, [&] { rtx(ovrtx_destroy_results(_renderer, _result), "release frame"); });
+    if (_result != OVRTX_INVALID_STEP_RESULT_HANDLE) {
+        cleanup(_logger, [&] { rtx(ovrtx_destroy_results(_renderer, _result), "release frame"); });
+    }
 }
 
 ColorOutput Frame::getColorOutput() const {
@@ -516,7 +524,10 @@ void Application::flushStage() {
     commit(_stage, _ordinal);
 }
 
-Frame Application::renderFrame(double deltaSeconds, bool waitForLoadingTiles) {
+Frame Application::renderFrame(
+    double deltaSeconds,
+    bool waitForLoadingTiles,
+    const std::function<void()>& whileRendering) {
     _pUsdManager->onUpdateFrame(_viewports, waitForLoadingTiles);
     flushStage();
     rtx(ovrtx_update_from_stage(_renderer, _ordinal), "update renderer from stage");
@@ -529,6 +540,11 @@ Frame Application::renderFrame(double deltaSeconds, bool waitForLoadingTiles) {
             cleanup(*_pLogger, [&] { rtx(ovrtx_destroy_results(_renderer, result), "release frame"); });
         }
     });
+    if (whileRendering && step.status == OVRTX_API_SUCCESS) {
+        CesiumUtility::ScopeGuard drain([&] { cleanup(*_pLogger, [&] { wait(_renderer, step, "render frame"); }); });
+        whileRendering();
+        drain.release();
+    }
     wait(_renderer, step, "render frame");
     releaseOnFailure.release();
     return Frame(_renderer, result, *_pLogger);

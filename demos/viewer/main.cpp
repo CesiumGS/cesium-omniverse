@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 using namespace cesium::omniverse;
@@ -46,6 +47,7 @@ int main(int argc, char* argv[]) {
         auto previous = Clock::now();
         auto sampleStart = previous;
         int framesPresented = 0;
+        std::optional<demo::Frame> previousFrame;
         while (true) {
             glfwPollEvents();
             if (glfwWindowShouldClose(window)) {
@@ -54,6 +56,7 @@ int main(int argc, char* argv[]) {
             int width, height;
             glfwGetFramebufferSize(window, &width, &height);
             if (width == 0 || height == 0 || glfwGetWindowAttrib(window, GLFW_ICONIFIED)) {
+                previousFrame.reset();
                 glfwWaitEvents();
                 previous = Clock::now();
                 sampleStart = previous;
@@ -65,9 +68,11 @@ int main(int argc, char* argv[]) {
             previous = now;
             app.resizeRenderProduct(width, height);
             controller.update(app, delta.count());
-            if (presenter.present(app.renderFrame(delta.count(), false))) {
-                ++framesPresented;
-            }
+            previousFrame.emplace(app.renderFrame(delta.count(), false, [&] {
+                if (previousFrame && presenter.present(*previousFrame)) {
+                    ++framesPresented;
+                }
+            }));
             const auto end = Clock::now();
             const auto elapsed = std::chrono::duration<double>(end - sampleStart).count();
             if (elapsed >= 0.5) {

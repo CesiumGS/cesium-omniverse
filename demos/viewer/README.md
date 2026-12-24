@@ -14,6 +14,8 @@ The first launch can take several minutes to compile RTX shaders before the wind
 
 The displayed render product follows the framebuffer size in pixels, overriding its authored resolution at runtime. Resizing preserves the horizontal field of view and adjusts the vertical field of view. Rendering pauses while the window is minimized.
 
+The viewer presents the previous frame while RTX processes the next one. This adds one frame of latency but lets rendering overlap the CUDA copy and Vulkan presentation. The minimal demo still renders synchronously.
+
 The viewer controls the perspective camera that produced the first displayed frame. Navigation changes only the runtime scene, not the USD file.
 
 The window title shows the average presentation rate in FPS and the current fly speed in meters per second, including the Shift boost. The speed setting is visible even when the camera is stationary.
@@ -28,3 +30,13 @@ The window title shows the average presentation rate in FPS and the current fly 
 | Scroll up / down | Increase / decrease speed (starts at 50 m/s) |
 | Home | Restore the initial camera pose |
 | Escape | Close the viewer |
+
+## Resource pools
+
+The viewer and minimal demo reuse Ovstage geometry, material graphs, and textures after tile eviction. Each pool allocates slots on first use and doubles its capacity when exhausted. Geometry and shaders with different optional attributes use separate sets of slots. Inactive slots retain resources until reuse or stage cleanup.
+
+Each frame, the demos group pooled updates by attribute layout and write each group to Ovstage in one operation. Each raster UV set uses a separate batch. Disabling a pool also disables batching for its prims.
+
+Prefetched meshes stay in CPU memory until first selected for display. Visibility changes alone do not rewrite transforms. When a material slot is reused, unchanged graph nodes keep their existing inputs; new texture pixels are still uploaded.
+
+To tune the initial slot counts, set `cesium:debug:geometryPoolInitialCapacity`, `cesium:debug:materialPoolInitialCapacity`, or `cesium:debug:texturePoolInitialCapacity` on the scene's `CesiumDataPrim`. The default is 2048 per layout. To compare against individual prim creation, set `cesium:debug:disableGeometryPool`, `cesium:debug:disableMaterialPool`, or `cesium:debug:disableTexturePool` to `true`.

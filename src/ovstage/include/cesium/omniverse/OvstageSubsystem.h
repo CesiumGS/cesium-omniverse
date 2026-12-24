@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cesium/omniverse/DebugSettings.h"
 #include "cesium/omniverse/ISubsystem.h"
 
 #include <filesystem>
@@ -16,6 +17,7 @@ class ILogger;
 class BasicLogger;
 class OvstageBroadcast;
 class OvstageSettings;
+struct OvstagePools;
 struct OvstageTile;
 struct OvstageRaster;
 class SubsystemPrepareRendererResources;
@@ -23,6 +25,7 @@ class SubsystemPrepareRendererResources;
 class OvstageSubsystem final : public ISubsystem {
   public:
     OvstageSubsystem(Context* pContext, const std::filesystem::path& cesiumMdlPath);
+    ~OvstageSubsystem() override;
 
     void clear() override;
     void applyDebugSettings(const DebugSettings& debugSettings) override;
@@ -81,8 +84,9 @@ class OvstageSubsystem final : public ISubsystem {
     std::string _cesiumMdlPath;
     std::vector<std::shared_ptr<OvstageTile>> _tiles;
     std::vector<std::shared_ptr<OvstageRaster>> _rasters;
-    uint64_t _nextRasterId = 0;
-    uint64_t _nextMeshId = 0;
+    DebugSettings _settings{};
+    std::unique_ptr<OvstagePools> _pools;
+    bool _clearPools = false;
 };
 
 } // namespace cesium::omniverse

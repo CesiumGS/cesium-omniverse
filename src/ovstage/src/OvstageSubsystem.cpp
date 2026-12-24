@@ -12,15 +12,385 @@
 
 #include <Cesium3DTilesSelection/Tile.h>
 #include <Cesium3DTilesSelection/Tileset.h>
+#include <CesiumUtility/ScopeGuard.h>
 #include <ovx/path_dictionary/path_dictionary.h>
 #include <ovx/path_dictionary/path_dictionary_utils.h>
 
 #include <algorithm>
 #include <array>
+#include <iterator>
+#include <limits>
+#include <map>
+#include <span>
+#include <stdexcept>
+#include <unordered_map>
 #include <vector>
 
 namespace cesium::omniverse {
 namespace {
+
+void createQuery(ovstage_instance_t* stage, OvstagePrim& prim, std::span<const ovx_primpath_t> paths) {
+    auto* dict = ovstage_get_path_dictionary(stage);
+    OvstageUtil::check(
+        dict, path_dictionary_create_path_list_from_paths(dict, paths.data(), paths.size(), &prim.paths));
+    const auto status = ovstage_query_from_path_list(stage, prim.paths, &prim.query);
+    if (status != OVSTAGE_OK) {
+        OvstageUtil::check(dict, path_dictionary_release_path_list_reference(dict, prim.paths));
+        OvstageUtil::check(status, "create prim query");
+    }
+}
+
+void releaseQuery(ovstage_instance_t* stage, const OvstagePrim& prim) {
+    OvstageUtil::wait(stage, ovstage_release_query(stage, prim.query), "release prim query");
+    auto* dict = ovstage_get_path_dictionary(stage);
+    OvstageUtil::check(dict, path_dictionary_release_path_list_reference(dict, prim.paths));
+}
+
+void deletePrim(ovstage_instance_t* stage, const OvstagePrim& prim, int64_t ordinal) {
+    OvstageUtil::wait(stage, ovstage_delete_attributes(stage, prim.query, nullptr, 0, ordinal), "delete prim");
+    releaseQuery(stage, prim);
+}
+
+} // namespace
+
+class OvstagePrimPool {
+  public:
+    OvstagePrimPool(std::string_view prefix, uint64_t initialCapacity, bool disabled)
+        : _prefix(prefix)
+        , _initialCapacity(std::max<uint64_t>(1, initialCapacity))
+        , _disabled(disabled) {}
+
+    void acquire(ovstage_instance_t* stage, OvstagePrim& prim, size_t layout = 0) {
+        if (_disabled) {
+            const auto name = fmt::format("/CesiumRuntime{}_{}", _prefix, _capacity++);
+            auto* dict = ovstage_get_path_dictionary(stage);
+            const auto path = OvstageUtil::view(name);
+            OvstageUtil::check(dict, path_dictionary_create_paths_from_strings(dict, &path, 1, &prim.path));
+            createQuery(stage, prim, {&prim.path, 1});
+        } else {
+            auto& slots = _layouts[layout];
+            if (slots.free.empty()) {
+                grow(stage, slots);
+            }
+            prim.path = slots.free.back();
+            slots.free.pop_back();
+            prim.pool = this;
+            prim.layout = layout;
+        }
+    }
+
+    void initialize(ovstage_instance_t* stage, int64_t ordinal, std::span<const ovstage_attribute_write_t> attributes);
+
+    // A reused material graph often keeps the same connections and parameters.
+    // Reauthoring even identical inputs makes RTX reprocess the material.
+    bool inputsChanged(const OvstagePrim& prim, std::span<const ovstage_attribute_write_t> inputs) {
+        std::vector<std::byte> values;
+        for (const auto& input : inputs) {
+            // Graph layouts have fixed-width inputs. Only immutable schema metadata is ragged.
+            if (input.data.is_array) {
+                continue;
+            }
+            const auto& tensor = *input.data.tensors;
+            const auto* bytes = static_cast<const std::byte*>(tensor.data);
+            values.insert(values.end(), bytes, bytes + size_t(tensor.dtype.lanes) * tensor.dtype.bits / 8);
+        }
+        auto& previous = _inputs[prim.path.raw_id];
+        if (previous == values) {
+            return false;
+        }
+        previous = std::move(values);
+        return true;
+    }
+
+    void invalidateInputs(const OvstagePrim& prim) {
+        _inputs.erase(prim.path.raw_id);
+    }
+
+    void release(const OvstagePrim& prim) {
+        _layouts.at(prim.layout).free.push_back(prim.path);
+    }
+
+    void clear(ovstage_instance_t* stage, int64_t ordinal) {
+        for (const auto& block : _blocks) {
+            deletePrim(stage, block, ordinal);
+        }
+    }
+
+  private:
+    std::unordered_map<uint64_t, std::vector<std::byte>> _inputs;
+    struct Layout {
+        std::vector<ovx_primpath_t> free;
+        size_t capacity = 0;
+    };
+
+    void grow(ovstage_instance_t* stage, Layout& slots) {
+        const auto count = slots.capacity ? slots.capacity : _initialCapacity;
+        if (count > std::numeric_limits<uint32_t>::max()) {
+            throw std::runtime_error("Ovstage pool block exceeds the maximum write count");
+        }
+        std::vector<std::string> names;
+        std::vector<ovx_string_t> paths;
+        names.reserve(count);
+        paths.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            paths.push_back(
+                OvstageUtil::view(names.emplace_back(fmt::format("/CesiumRuntime{}_{}", _prefix, _capacity + i))));
+        }
+        auto* dict = ovstage_get_path_dictionary(stage);
+        slots.free.resize(count);
+        OvstageUtil::check(
+            dict, path_dictionary_create_paths_from_strings(dict, paths.data(), count, slots.free.data()));
+        auto& block = _blocks.emplace_back();
+        createQuery(stage, block, slots.free);
+        _pending = slots.free;
+        slots.capacity += count;
+        _capacity += count;
+    }
+
+    std::string_view _prefix;
+    uint64_t _initialCapacity;
+    bool _disabled;
+    uint64_t _capacity = 0;
+    std::vector<OvstagePrim> _blocks;
+    std::vector<ovx_primpath_t> _pending;
+    std::map<size_t, Layout> _layouts;
+};
+
+static std::string textureUri(ovx_primpath_t path) {
+    return fmt::format("dynamic://cesium_{}", path.raw_id);
+}
+
+void OvstagePrimPool::initialize(
+    ovstage_instance_t* stage,
+    int64_t ordinal,
+    std::span<const ovstage_attribute_write_t> attributes) {
+    if (_pending.empty()) {
+        return;
+    }
+    // Initialize a new block from its first slot's schema. RTX needs valid, typed
+    // prims at creation, but must not cache connections to another slot's graph.
+    const auto count = _pending.size();
+    std::vector<uint32_t> broadcast(count, 0);
+    std::vector<ovstage_attribute_write_t> writes(attributes.begin(), attributes.end());
+    std::erase_if(writes, [](const auto& write) {
+        return write.data.semantic == OVSTAGE_SEMANTIC_CONNECTION_PATH_ID ||
+               write.data.semantic == OVSTAGE_SEMANTIC_RELATIONSHIP_PATH_ID;
+    });
+    std::vector<DLTensor> tensors(writes.size());
+    std::vector<std::string> uris;
+    std::vector<DLTensor> uriTensors;
+    std::vector<int64_t> sizes;
+    bool hidden = false;
+    ovx_token_t invisible{};
+    int64_t one = 1;
+    int64_t three = 3;
+    int64_t four = 4;
+    glm::ivec3 dimensions(1);
+    uint32_t pixel = 0xffffffff;
+    int32_t face = 3;
+    std::array<int32_t, 3> indices{{0, 1, 2}};
+    std::array<float, 12> zeros{};
+    for (size_t i = 0; i < writes.size(); ++i) {
+        auto& write = writes[i];
+        const auto attr = std::string_view(write.attribute.string.ptr, write.attribute.string.length);
+        auto& data = write.data;
+        auto& tensor = tensors[i];
+        tensor = *data.tensors;
+        data.tensors = &tensor;
+        data.count = static_cast<uint32_t>(count);
+        data.index_map = broadcast.data();
+        if (attr == "visibility") {
+            const auto name = OvstageUtil::view("invisible");
+            auto* dict = ovstage_get_path_dictionary(stage);
+            OvstageUtil::check(dict, path_dictionary_create_tokens_from_strings(dict, &name, 1, &invisible));
+            tensor.data = &invisible;
+        } else if (attr == "_worldVisibility") {
+            tensor.data = &hidden;
+        } else if (attr == "points" || attr == "normals" || attr == "primvars:st" || attr == "primvars:COLOR_0") {
+            tensor.data = zeros.data();
+            tensor.shape = &three;
+        } else if (attr == "faceVertexIndices") {
+            tensor.data = indices.data();
+            tensor.shape = &three;
+        } else if (attr == "faceVertexCounts") {
+            tensor.data = &face;
+            tensor.shape = &one;
+        } else if (attr == "texture:extent") {
+            tensor.data = &dimensions;
+        } else if (attr == "texture:data") {
+            tensor.data = &pixel;
+            tensor.shape = &four;
+        } else if (attr == "texture:uri") {
+            uris.resize(count);
+            uriTensors.resize(count);
+            sizes.resize(count);
+            for (size_t j = 0; j < count; ++j) {
+                uris[j] = textureUri(_pending[j]);
+                sizes[j] = static_cast<int64_t>(uris[j].size());
+                uriTensors[j] = tensor;
+                uriTensors[j].data = uris[j].data();
+                uriTensors[j].shape = &sizes[j];
+            }
+            data.tensors = uriTensors.data();
+            data.tensor_count = static_cast<uint32_t>(count);
+            data.index_map = nullptr;
+        }
+    }
+    OvstageUtil::wait(
+        stage,
+        ovstage_write_attributes(
+            stage, _blocks.back().query, writes.data(), writes.size(), ordinal, OVSTAGE_PRIM_MODE_INSERT),
+        "initialize prim pool");
+    _pending.clear();
+}
+
+struct OvstagePools {
+    explicit OvstagePools(const DebugSettings& settings)
+        : geometry("Mesh", settings.geometryPoolInitialCapacity, settings.disableGeometryPool)
+        , material("Material", settings.materialPoolInitialCapacity, settings.disableMaterialPool)
+        , shader("Shader", settings.materialPoolInitialCapacity, settings.disableMaterialPool)
+        , lookup("Lookup", settings.materialPoolInitialCapacity, settings.disableMaterialPool)
+        , overlay("Overlay", settings.materialPoolInitialCapacity, settings.disableMaterialPool)
+        , resolver("Resolver", settings.materialPoolInitialCapacity, settings.disableMaterialPool)
+        , texture("Texture", settings.texturePoolInitialCapacity, settings.disableTexturePool) {}
+
+    void clear(ovstage_instance_t* stage, int64_t ordinal) {
+        for (auto* pool : {&geometry, &material, &shader, &lookup, &overlay, &resolver, &texture}) {
+            pool->clear(stage, ordinal);
+        }
+    }
+
+    OvstagePrimPool geometry;
+    OvstagePrimPool material;
+    OvstagePrimPool shader;
+    OvstagePrimPool lookup;
+    OvstagePrimPool overlay;
+    OvstagePrimPool resolver;
+    OvstagePrimPool texture;
+};
+
+namespace {
+
+struct WriteColumn {
+    std::string name;
+    DLDataType type;
+    ovstage_attribute_semantic_t semantic;
+    bool isArray;
+    std::vector<std::byte> values;
+    std::vector<DLTensor> tensors;
+    std::vector<int64_t> sizes;
+
+    explicit WriteColumn(const ovstage_attribute_write_t& write)
+        : name(write.attribute.string.ptr, write.attribute.string.length)
+        , type(write.data.tensors->dtype)
+        , semantic(write.data.semantic)
+        , isArray(write.data.is_array) {}
+
+    bool matches(const ovstage_attribute_write_t& write) const {
+        const auto& other = write.data.tensors->dtype;
+        const auto& attr = write.attribute.string;
+        return name == std::string_view(attr.ptr, attr.length) && semantic == write.data.semantic &&
+               isArray == write.data.is_array && type.code == other.code && type.bits == other.bits &&
+               type.lanes == other.lanes;
+    }
+
+    void append(const DLTensor& tensor) {
+        // Fixed rows may point to stack locals. Ragged rows borrow mesh and texture
+        // buffers, which stay alive through the final wait in flush().
+        if (isArray) {
+            tensors.emplace_back().data = tensor.data;
+            sizes.push_back(tensor.shape[0]);
+        } else {
+            const auto* bytes = static_cast<const std::byte*>(tensor.data);
+            values.insert(values.end(), bytes, bytes + size_t(type.lanes) * type.bits / 8);
+        }
+    }
+
+    ovstage_attribute_write_t prepare(size_t rows) {
+        // Ovstage takes one stacked tensor for fixed data and one tensor per ragged row.
+        if (!isArray) {
+            tensors.emplace_back().data = values.data();
+            sizes.push_back(static_cast<int64_t>(rows));
+        }
+        for (size_t i = 0; i < tensors.size(); ++i) {
+            auto& tensor = tensors[i];
+            tensor.device = {kDLCPU, 0};
+            tensor.ndim = 1;
+            tensor.dtype = type;
+            tensor.shape = &sizes[i];
+        }
+        ovstage_attribute_write_t write{};
+        write.attribute.string = OvstageUtil::view(name);
+        write.data.tensors = tensors.data();
+        write.data.tensor_count = static_cast<uint32_t>(tensors.size());
+        write.data.semantic = semantic;
+        write.data.is_array = isArray;
+        return write;
+    }
+};
+
+struct WriteBatch {
+    std::vector<ovx_primpath_t> paths;
+    std::vector<WriteColumn> columns;
+
+    void submit(ovstage_instance_t* stage, int64_t ordinal, ILogger& logger) {
+        if (paths.size() > std::numeric_limits<uint32_t>::max()) {
+            throw std::runtime_error("Ovstage batch exceeds the maximum write count");
+        }
+        std::vector<ovstage_attribute_write_t> writes;
+        writes.reserve(columns.size());
+        for (auto& column : columns) {
+            writes.push_back(column.prepare(paths.size()));
+        }
+        OvstagePrim batch;
+        createQuery(stage, batch, paths);
+        CesiumUtility::ScopeGuard cleanup([&] {
+            try {
+                releaseQuery(stage, batch);
+            } catch (const std::runtime_error& e) {
+                logger.error("{}", e.what());
+            }
+        });
+        OvstageUtil::wait(
+            stage,
+            ovstage_write_attributes(
+                stage, batch.query, writes.data(), writes.size(), ordinal, OVSTAGE_PRIM_MODE_UPSERT),
+            "write pooled prims");
+        cleanup.release();
+        releaseQuery(stage, batch);
+    }
+};
+
+struct StageWrites {
+    int64_t ordinal;
+    std::vector<WriteBatch> batches;
+
+    void append(ovx_primpath_t path, std::span<const ovstage_attribute_write_t> writes) {
+        // Keep optional primvars, shader inputs and individual raster UV sets separate.
+        auto it = std::find_if(batches.begin(), batches.end(), [&](const WriteBatch& batch) {
+            return std::ranges::equal(batch.columns, writes, &WriteColumn::matches);
+        });
+        if (it == batches.end()) {
+            auto& batch = batches.emplace_back();
+            batch.columns.reserve(writes.size());
+            for (const auto& write : writes) {
+                batch.columns.emplace_back(write);
+            }
+            it = std::prev(batches.end());
+        }
+        it->paths.push_back(path);
+        for (size_t i = 0; i < writes.size(); ++i) {
+            it->columns[i].append(*writes[i].data.tensors);
+        }
+    }
+
+    void submit(ovstage_instance_t* stage, ILogger& logger) {
+        for (auto& batch : batches) {
+            batch.submit(stage, ordinal, logger);
+        }
+        batches.clear();
+    }
+};
 
 // Keep tensor descriptors and their shape pointers stable until the batch completes.
 struct AttributeWrites {
@@ -31,10 +401,39 @@ struct AttributeWrites {
     int64_t stride = 1;
     size_t count = 0;
 
-    void submit(ovstage_instance_t* stage, const OvstagePrim& prim, int64_t ordinal, bool create) {
+    void submitGraph(ovstage_instance_t* stage, const OvstagePrim& prim, StageWrites& updates, bool create) {
+        if (prim.pool) {
+            if (!create) {
+                // Partial edits invalidate the snapshot of the complete graph node.
+                prim.pool->invalidateInputs(prim);
+            } else if (!prim.pool->inputsChanged(prim, {writes.data(), count})) {
+                return;
+            }
+        }
+        submit(stage, prim, updates, create);
+    }
+
+    void submit(ovstage_instance_t* stage, const OvstagePrim& prim, StageWrites& updates, bool create) {
+        if (create && prim.pool) {
+            prim.pool->initialize(stage, updates.ordinal, {writes.data(), count});
+            // Schema metadata and texture identifiers stay fixed for the lifetime of a slot.
+            const auto end =
+                std::remove_if(writes.begin(), writes.begin() + static_cast<ptrdiff_t>(count), [](const auto& write) {
+                    const auto name = std::string_view(write.attribute.string.ptr, write.attribute.string.length);
+                    return name.starts_with("usd-") || name.starts_with("info:") || name == "texture:uri" ||
+                           name == "texture:dimension" || name == "texture:format" || name == "texture:colorSpace";
+                });
+            count = static_cast<size_t>(end - writes.begin());
+        }
+        if (prim.pool) {
+            updates.append(prim.path, {writes.data(), count});
+            return;
+        }
         const auto mode = create ? OVSTAGE_PRIM_MODE_INSERT : OVSTAGE_PRIM_MODE_UPSERT;
         OvstageUtil::wait(
-            stage, ovstage_write_attributes(stage, prim.query, writes.data(), count, ordinal, mode), "write prim");
+            stage,
+            ovstage_write_attributes(stage, prim.query, writes.data(), count, updates.ordinal, mode),
+            "write prim");
     }
 
     void
@@ -143,19 +542,12 @@ struct MeshTokens {
     }
 };
 
-void registerPrim(ovstage_instance_t* stage, OvstagePrim& prim, std::string_view path) {
-    auto* dict = ovstage_get_path_dictionary(stage);
-    const auto name = OvstageUtil::view(path);
-    OvstageUtil::check(dict, path_dictionary_create_paths_from_strings(dict, &name, 1, &prim.path));
-    OvstageUtil::check(dict, path_dictionary_create_path_list_from_paths(dict, &prim.path, 1, &prim.paths));
-    OvstageUtil::check(ovstage_query_from_path_list(stage, prim.paths, &prim.query), "create prim query");
-}
-
-void deletePrim(ovstage_instance_t* stage, const OvstagePrim& prim, int64_t ordinal) {
-    OvstageUtil::wait(stage, ovstage_delete_attributes(stage, prim.query, nullptr, 0, ordinal), "delete prim");
-    OvstageUtil::wait(stage, ovstage_release_query(stage, prim.query), "release prim query");
-    auto* dict = ovstage_get_path_dictionary(stage);
-    OvstageUtil::check(dict, path_dictionary_release_path_list_reference(dict, prim.paths));
+void releasePrim(ovstage_instance_t* stage, const OvstagePrim& prim, int64_t ordinal) {
+    if (prim.pool) {
+        prim.pool->release(prim);
+    } else {
+        deletePrim(stage, prim, ordinal);
+    }
 }
 
 void addShader(AttributeWrites& shader, MeshTokens& tokens, MeshTokens::Value identifier) {
@@ -174,9 +566,9 @@ ovx_token_t writeTexture(
     ovstage_instance_t* stage,
     const OvstagePrim& prim,
     OvstageTextureData& data,
-    int64_t ordinal,
+    StageWrites& updates,
     MeshTokens& tokens) {
-    auto uri = fmt::format("dynamic://cesium_{}", prim.path.raw_id);
+    auto uri = textureUri(prim.path);
     const auto uriView = OvstageUtil::view(uri);
     auto* dict = ovstage_get_path_dictionary(stage);
     ovx_token_t token{};
@@ -189,7 +581,7 @@ ovx_token_t writeTexture(
     texture.add("texture:format", &tokens.values[MeshTokens::Rgba], {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_TOKEN_ID);
     texture.add("texture:colorSpace", &tokens.values[MeshTokens::Srgb], {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_TOKEN_ID);
     texture.add("texture:data", data.pixels.data(), {kDLUInt, 8, 1}, OVSTAGE_SEMANTIC_NONE, data.pixels.size());
-    texture.submit(stage, prim, ordinal, true);
+    texture.submit(stage, prim, updates, true);
     return token;
 }
 
@@ -199,7 +591,7 @@ void writeLookup(
     ovx_token_t uri,
     const TextureInfo& info,
     int32_t index,
-    int64_t ordinal,
+    StageWrites& updates,
     MeshTokens& tokens,
     bool create,
     std::optional<float> alpha = {}) {
@@ -226,15 +618,16 @@ void writeLookup(
     shader.add("inputs:tex_coord_scale", &scale, {kDLFloat, 32, 2}, OVSTAGE_SEMANTIC_NONE);
     shader.add("inputs:wrap_s", &wrapS, {kDLInt, 32, 1}, OVSTAGE_SEMANTIC_NONE);
     shader.add("inputs:wrap_t", &wrapT, {kDLInt, 32, 1}, OVSTAGE_SEMANTIC_NONE);
-    shader.submit(stage, prim, ordinal, create);
+    shader.submitGraph(stage, prim, updates, create);
 }
 
 void writeResolver(
     ovstage_instance_t* stage,
+    OvstagePools& pools,
     OvstageMesh& mesh,
     const OvstageTile& tile,
     bool clipping,
-    int64_t ordinal,
+    StageWrites& updates,
     MeshTokens& tokens) {
     auto& resolver = clipping ? mesh.clipping : mesh.imagery;
     const bool create = resolver.path == OVX_INVALID_PRIMPATH;
@@ -257,50 +650,48 @@ void writeResolver(
         const auto& setIndices = mesh.rasterOverlayTexcoordSetIndices;
         const auto set = std::find(setIndices.begin(), setIndices.end(), overlay.info.setIndex);
         if (create) {
-            registerPrim(stage, lookup, fmt::format("/CesiumRuntimeOverlay_{}_{}", mesh.material.path.raw_id, i));
+            pools.overlay.acquire(stage, lookup);
             connections[size_t(slot)] = {{lookup.path.raw_id, tokens.values[MeshTokens::Out].raw_id}};
             writes.add(name, connections[size_t(slot)].data(), {kDLUInt, 64, 2}, OVSTAGE_SEMANTIC_CONNECTION_PATH_ID);
         }
         if (overlay.raster && set != setIndices.end()) {
             const auto uvIndex = mesh.rasterOverlayTexcoordOffset + static_cast<int32_t>(set - setIndices.begin());
             writeLookup(
-                stage, lookup, overlay.raster->uri, overlay.info, uvIndex, ordinal, tokens, create, overlay.alpha);
+                stage, lookup, overlay.raster->uri, overlay.info, uvIndex, updates, tokens, create, overlay.alpha);
         } else {
             // RTX retains disconnected inputs. Keep the graph stable and clear the asset on detach.
-            writeLookup(stage, lookup, ovx_token_t{}, overlay.info, 0, ordinal, tokens, create, 0.0f);
+            writeLookup(stage, lookup, ovx_token_t{}, overlay.info, 0, updates, tokens, create, 0.0f);
         }
     }
     if (!create || !count) {
         return;
     }
-    registerPrim(
-        stage,
-        resolver,
-        fmt::format("/CesiumRuntime{}_{}", clipping ? "Clipping" : "Imagery", mesh.material.path.raw_id));
+    pools.resolver.acquire(stage, resolver, size_t(count) * 2 + size_t(clipping));
     addShader(writes, tokens, clipping ? MeshTokens::Clipping : MeshTokens::Imagery);
     writes.add("inputs:raster_overlay_count", &count, {kDLInt, 32, 1}, OVSTAGE_SEMANTIC_NONE);
-    writes.submit(stage, resolver, ordinal, true);
+    writes.submitGraph(stage, resolver, updates, true);
 }
 
 void writeOverlays(
     ovstage_instance_t* stage,
+    OvstagePools& pools,
     OvstageMesh& mesh,
     const OvstageTile& tile,
-    int64_t ordinal,
+    StageWrites& updates,
     MeshTokens& tokens) {
     if (mesh.rasterOverlayTexcoordSetIndices.empty() || tile.overlays.empty()) {
         return;
     }
     mesh.rasterLookups.resize(tile.overlays.size());
-    writeResolver(stage, mesh, tile, false, ordinal, tokens);
-    writeResolver(stage, mesh, tile, true, ordinal, tokens);
+    writeResolver(stage, pools, mesh, tile, false, updates, tokens);
+    writeResolver(stage, pools, mesh, tile, true, updates, tokens);
 }
 
 void writeMaterial(
     ovstage_instance_t* stage,
     OvstageMesh& mesh,
     glm::fvec4 tileColor,
-    int64_t ordinal,
+    StageWrites& updates,
     MeshTokens& tokens) {
     const auto& info = mesh.pending->material;
     auto baseColor = glm::fvec3(info.baseColorFactor);
@@ -336,22 +727,22 @@ void writeMaterial(
     shader.add("inputs:alpha_cutoff", &cutoff, {kDLFloat, 32, 1}, OVSTAGE_SEMANTIC_NONE);
     shader.add("inputs:alpha_mode", &mode, {kDLInt, 32, 1}, OVSTAGE_SEMANTIC_NONE);
     shader.add("inputs:tile_color", &tileColor, {kDLFloat, 32, 4}, OVSTAGE_SEMANTIC_NONE);
-    shader.submit(stage, mesh.shader, ordinal, true);
+    shader.submitGraph(stage, mesh.shader, updates, true);
 
     AttributeWrites material;
     uint64_t surface[] = {mesh.shader.path.raw_id, values[MeshTokens::Out].raw_id};
     material.add("usd-prim-type", &values[MeshTokens::Material], {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_NONE);
     material.add("usd-ancestor-types", tokens.materialAncestors, {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_NONE, 4);
     material.add("outputs:mdl:surface", surface, {kDLUInt, 64, 2}, OVSTAGE_SEMANTIC_CONNECTION_PATH_ID);
-    material.submit(stage, mesh.material, ordinal, true);
+    material.submitGraph(stage, mesh.material, updates, true);
 }
 
 void writeMesh(
     ovstage_instance_t* stage,
     OvstageMesh& mesh,
     const OvstageTile& tile,
-    int64_t ordinal,
-    uint64_t& nextId,
+    StageWrites& updates,
+    OvstagePools& pools,
     MeshTokens& tokens) {
     static_assert(sizeof(glm::fvec3) == 3 * sizeof(float));
     static_assert(sizeof(glm::dvec3) == 3 * sizeof(double));
@@ -365,7 +756,9 @@ void writeMesh(
     //----------------------------------------------------------------------
     // Set attributes that change at runtime
     //----------------------------------------------------------------------
-    batch.add("omni:xform", &transform, {kDLFloat, 64, 16}, OVSTAGE_SEMANTIC_MATRIX);
+    if (mesh.pending || tile.transformDirty) {
+        batch.add("omni:xform", &transform, {kDLFloat, 64, 16}, OVSTAGE_SEMANTIC_MATRIX);
+    }
     auto& visibility = tokens.values[tile.visible ? MeshTokens::Inherited : MeshTokens::Invisible];
     batch.add("visibility", &visibility, {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_TOKEN_ID);
     // Ovstage does not automatically update _worldVisibility, so set it manually here
@@ -377,18 +770,23 @@ void writeMesh(
         //----------------------------------------------------------------------
         auto& data = *mesh.pending;
         mesh.rasterOverlayTexcoordOffset = data.texcoords.empty() ? 0 : 1;
-        const auto id = nextId++;
-        registerPrim(stage, mesh.geometry, fmt::format("/CesiumRuntimeMesh_{}", id));
-        registerPrim(stage, mesh.material, fmt::format("/CesiumRuntimeMaterial_{}", id));
-        registerPrim(stage, mesh.shader, fmt::format("/CesiumRuntimeMaterial_{}/Shader", id));
+        // Reuse only slots with the same optional attributes. UPSERT leaves omitted columns intact.
+        const size_t geometryLayout = (data.normals.empty() ? 0u : 1u) | (data.colors.empty() ? 0u : 2u) |
+                                      (data.texcoords.empty() ? 0u : 4u) | (data.rasterTexcoords.size() << 3);
+        pools.geometry.acquire(stage, mesh.geometry, geometryLayout);
+        pools.material.acquire(stage, mesh.material);
         if (!data.baseColor.pixels.empty()) {
-            registerPrim(stage, mesh.baseColorTexture, fmt::format("/CesiumRuntimeTexture_{}", id));
-            registerPrim(stage, mesh.baseColorLookup, fmt::format("/CesiumRuntimeMaterial_{}/BaseColor", id));
-            const auto uri = writeTexture(stage, mesh.baseColorTexture, data.baseColor, ordinal, tokens);
-            writeLookup(stage, mesh.baseColorLookup, uri, *data.material.baseColorTexture, 0, ordinal, tokens, true);
+            pools.texture.acquire(stage, mesh.baseColorTexture);
+            pools.lookup.acquire(stage, mesh.baseColorLookup);
+            const auto uri = writeTexture(stage, mesh.baseColorTexture, data.baseColor, updates, tokens);
+            writeLookup(stage, mesh.baseColorLookup, uri, *data.material.baseColorTexture, 0, updates, tokens, true);
         }
-        writeOverlays(stage, mesh, tile, ordinal, tokens);
-        writeMaterial(stage, mesh, tile.displayColor, ordinal, tokens);
+        writeOverlays(stage, pools, mesh, tile, updates, tokens);
+        const size_t shaderLayout = (mesh.baseColorLookup.path != OVX_INVALID_PRIMPATH ? 1u : 0u) |
+                                    (mesh.imagery.path != OVX_INVALID_PRIMPATH ? 2u : 0u) |
+                                    (mesh.clipping.path != OVX_INVALID_PRIMPATH ? 4u : 0u);
+        pools.shader.acquire(stage, mesh.shader, shaderLayout);
+        writeMaterial(stage, mesh, tile.displayColor, updates, tokens);
         batch.add("material:binding", &mesh.material.path, {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_RELATIONSHIP_PATH_ID, 1);
         batch.add("doubleSided", &data.material.doubleSided, {kDLBool, 8, 1}, OVSTAGE_SEMANTIC_NONE);
 
@@ -451,7 +849,7 @@ void writeMesh(
         }
     }
 
-    batch.submit(stage, mesh.geometry, ordinal, mesh.pending != nullptr);
+    batch.submit(stage, mesh.geometry, updates, mesh.pending != nullptr);
 
     if (mesh.pending) {
         auto index = mesh.rasterOverlayTexcoordOffset;
@@ -461,13 +859,10 @@ void writeMesh(
             AttributeWrites uv;
             uv.add(name, coords.data(), {kDLFloat, 32, 2}, OVSTAGE_SEMANTIC_TEXTURE_COORDINATE, coords.size());
             uv.add(interpolation, &tokens.values[MeshTokens::Vertex], {kDLUInt, 64, 1}, OVSTAGE_SEMANTIC_TOKEN_ID);
-            uv.submit(stage, mesh.geometry, ordinal, false);
+            uv.submit(stage, mesh.geometry, updates, false);
             ++index;
         }
     }
-
-    // Clear CPU mesh data
-    mesh.pending.reset();
 }
 
 template <typename Callback> void forEachTile(const Cesium3DTilesSelection::Tileset& tileset, Callback callback) {
@@ -486,9 +881,16 @@ template <typename Callback> void forEachTile(const Cesium3DTilesSelection::Tile
 OvstageSubsystem::OvstageSubsystem(Context* pContext, const std::filesystem::path& cesiumMdlPath)
     : _pContext(pContext)
     , _pLogger(std::make_shared<BasicLogger>())
-    , _cesiumMdlPath(cesiumMdlPath.generic_string()) {}
+    , _cesiumMdlPath(cesiumMdlPath.generic_string()) {
+    _settings.geometryPoolInitialCapacity = 2048;
+    _settings.materialPoolInitialCapacity = 2048;
+    _settings.texturePoolInitialCapacity = 2048;
+}
+
+OvstageSubsystem::~OvstageSubsystem() = default;
 
 void OvstageSubsystem::clear() {
+    _clearPools = true;
     for (auto& raster : _rasters) {
         raster->removed = true;
     }
@@ -506,72 +908,117 @@ void OvstageSubsystem::registerRaster(const OvstageRasterHandle& raster) {
 }
 
 void OvstageSubsystem::flush(ovstage_instance_t* stage, int64_t ordinal) {
+    StageWrites updates{ordinal, {}};
     MeshTokens tokens(ovstage_get_path_dictionary(stage), _cesiumMdlPath);
-    for (auto& raster : _rasters) {
-        if (!raster->removed && !raster->pending.pixels.empty()) {
-            registerPrim(stage, raster->texture, fmt::format("/CesiumRuntimeRaster_{}", _nextRasterId++));
-            raster->uri = writeTexture(stage, raster->texture, raster->pending, ordinal, tokens);
-            raster->pending = {};
-        }
-    }
     std::erase_if(_tiles, [&](const OvstageTileHandle& tile) {
         if (tile->removed) {
             for (auto& mesh : tile->meshes) {
                 if (!mesh.pending) {
-                    deletePrim(stage, mesh.geometry, ordinal);
-                    deletePrim(stage, mesh.shader, ordinal);
+                    if (!_clearPools && mesh.geometry.pool && (tile->visible || tile->dirty)) {
+                        bool visible = false;
+                        AttributeWrites hide;
+                        hide.add(
+                            "visibility",
+                            &tokens.values[MeshTokens::Invisible],
+                            {kDLUInt, 64, 1},
+                            OVSTAGE_SEMANTIC_TOKEN_ID);
+                        hide.add("_worldVisibility", &visible, {kDLBool, 8, 1}, OVSTAGE_SEMANTIC_NONE);
+                        hide.submit(stage, mesh.geometry, updates, false);
+                    }
+                    releasePrim(stage, mesh.geometry, ordinal);
+                    releasePrim(stage, mesh.shader, ordinal);
                     for (auto* resolver : {&mesh.imagery, &mesh.clipping}) {
                         if (resolver->path != OVX_INVALID_PRIMPATH) {
-                            deletePrim(stage, *resolver, ordinal);
+                            releasePrim(stage, *resolver, ordinal);
                         }
                     }
                     for (auto& lookup : mesh.rasterLookups) {
                         if (lookup.path != OVX_INVALID_PRIMPATH) {
-                            deletePrim(stage, lookup, ordinal);
+                            releasePrim(stage, lookup, ordinal);
                         }
                     }
                     if (mesh.baseColorLookup.path != OVX_INVALID_PRIMPATH) {
-                        deletePrim(stage, mesh.baseColorLookup, ordinal);
-                        deletePrim(stage, mesh.baseColorTexture, ordinal);
+                        releasePrim(stage, mesh.baseColorLookup, ordinal);
+                        releasePrim(stage, mesh.baseColorTexture, ordinal);
                     }
-                    deletePrim(stage, mesh.material, ordinal);
+                    releasePrim(stage, mesh.material, ordinal);
                 }
             }
             return true;
         }
-        if (tile->dirty || tile->materialDirty) {
-            for (auto& mesh : tile->meshes) {
-                if (tile->materialDirty && !mesh.pending) {
-                    writeOverlays(stage, mesh, *tile, ordinal, tokens);
-                    AttributeWrites shader;
-                    auto mode = static_cast<int32_t>(tile->displayColor.w < 1.0f ? AlphaMode::BLEND : mesh.alphaMode);
-                    shader.add("inputs:alpha_mode", &mode, {kDLInt, 32, 1}, OVSTAGE_SEMANTIC_NONE);
-                    shader.add("inputs:tile_color", &tile->displayColor, {kDLFloat, 32, 4}, OVSTAGE_SEMANTIC_NONE);
-                    shader.submit(stage, mesh.shader, ordinal, false);
-                }
-                if (tile->dirty) {
-                    writeMesh(stage, mesh, *tile, ordinal, _nextMeshId, tokens);
-                }
-            }
-            tile->dirty = false;
-            tile->materialDirty = false;
-        }
         return false;
     });
+    // A released geometry slot may be reassigned in this same ordinal.
+    updates.submit(stage, *_pLogger);
     std::erase_if(_rasters, [&](const OvstageRasterHandle& raster) {
         if (!raster->removed) {
             return false;
         }
         if (raster->texture.path != OVX_INVALID_PRIMPATH) {
-            deletePrim(stage, raster->texture, ordinal);
+            releasePrim(stage, raster->texture, ordinal);
         }
         return true;
     });
+    if (_clearPools && _pools) {
+        _pools->clear(stage, ordinal);
+        _pools.reset();
+    }
+    _clearPools = false;
+    if (_tiles.empty() && _rasters.empty()) {
+        return;
+    }
+    if (!_pools) {
+        _pools = std::make_unique<OvstagePools>(_settings);
+    }
+    std::vector<OvstageRaster*> uploadedRasters;
+    std::vector<OvstageTile*> updatedTiles;
+    for (auto& raster : _rasters) {
+        if (!raster->pending.pixels.empty()) {
+            _pools->texture.acquire(stage, raster->texture);
+            raster->uri = writeTexture(stage, raster->texture, raster->pending, updates, tokens);
+            uploadedRasters.push_back(raster.get());
+        }
+    }
+    for (auto& tile : _tiles) {
+        // Prefetched tiles may be evicted without ever being selected for display.
+        if (!tile->visible && !tile->meshes.empty() && tile->meshes.front().pending) {
+            continue;
+        }
+        if (tile->dirty || tile->materialDirty) {
+            for (auto& mesh : tile->meshes) {
+                if (tile->materialDirty && !mesh.pending) {
+                    writeOverlays(stage, *_pools, mesh, *tile, updates, tokens);
+                    AttributeWrites shader;
+                    auto mode = static_cast<int32_t>(tile->displayColor.w < 1.0f ? AlphaMode::BLEND : mesh.alphaMode);
+                    shader.add("inputs:alpha_mode", &mode, {kDLInt, 32, 1}, OVSTAGE_SEMANTIC_NONE);
+                    shader.add("inputs:tile_color", &tile->displayColor, {kDLFloat, 32, 4}, OVSTAGE_SEMANTIC_NONE);
+                    shader.submitGraph(stage, mesh.shader, updates, false);
+                }
+                if (tile->dirty) {
+                    writeMesh(stage, mesh, *tile, updates, *_pools, tokens);
+                }
+            }
+            updatedTiles.push_back(tile.get());
+        }
+    }
+    updates.submit(stage, *_pLogger);
+    for (auto* raster : uploadedRasters) {
+        raster->pending = {};
+    }
+    for (auto* tile : updatedTiles) {
+        if (tile->dirty) {
+            for (auto& mesh : tile->meshes) {
+                mesh.pending.reset();
+            }
+        }
+        tile->dirty = false;
+        tile->transformDirty = false;
+        tile->materialDirty = false;
+    }
 }
 
 void OvstageSubsystem::applyDebugSettings(const DebugSettings& debugSettings) {
-    // TODO
-    (void)debugSettings;
+    _settings = debugSettings;
 }
 
 void OvstageSubsystem::releaseStage() {
@@ -592,6 +1039,7 @@ void OvstageSubsystem::setTilesetTransform(int64_t tilesetId, const glm::dmat4& 
     for (auto& tile : _tiles) {
         if (tile->tilesetId == tilesetId) {
             tile->ecefToWorld = ecefToPrimWorldTransform;
+            tile->transformDirty = true;
             tile->dirty = true;
         }
     }

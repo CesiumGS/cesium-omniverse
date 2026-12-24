@@ -29,10 +29,14 @@ struct OvstageMeshData {
     std::array<glm::dvec3, 2> extent;
 };
 
+class OvstagePrimPool;
+
 struct OvstagePrim {
     ovx_primpath_t path = OVX_INVALID_PRIMPATH;
     ovx_primpath_list_t paths = OVX_INVALID_PRIMPATH_LIST;
     ovstage_query_handle_t query = OVSTAGE_INVALID_QUERY_HANDLE;
+    OvstagePrimPool* pool = nullptr;
+    size_t layout = 0;
 };
 
 struct OvstageRaster {
@@ -74,6 +78,7 @@ struct OvstageTile {
     glm::fvec4 displayColor{1.0f};
     std::vector<OvstageOverlay> overlays;
     bool materialDirty = false;
+    bool transformDirty = false;
     bool visible = false;
     bool dirty = true;
     bool removed = false;
