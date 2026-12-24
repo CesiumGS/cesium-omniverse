@@ -21,3 +21,7 @@ The demo uses authored render products or creates a 1920x1080 product for the fi
 The build copies `cesium/cesium.mdl` beside the executable. Streamed triangle meshes use glTF base color textures and factors, vertex colors, metallic, roughness and emissive factors, alpha modes, and tileset display color and opacity. The demo writes the glTF `doubleSided` flag, but the current RTX renderer also draws back faces when it is false.
 
 Raster overlays support up to 16 imagery layers and 16 clipping layers per material. Runtime textures use uncompressed 8-bit image data without mipmaps. Point clouds and custom USD material graphs for streamed meshes are not supported.
+
+## Using the installed SDK
+
+See [Using the Ovstage SDK in your application](../../docs/ovstage.md) for installation instructions, a standalone CMake example, and the stage lifecycle.

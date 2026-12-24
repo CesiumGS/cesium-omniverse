@@ -1,0 +1,7 @@
+{
+    global:
+        cesium_context_*;
+        cesium_get_last_error;
+    local:
+        *;
+};

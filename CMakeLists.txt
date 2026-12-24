@@ -417,7 +417,7 @@ set(PLUG_INFO_ROOT "..")
 set(PLUG_INFO_LIBRARY_FILE_NAME "${CMAKE_SHARED_LIBRARY_PREFIX}CesiumUsdSchemas${CMAKE_SHARED_LIBRARY_SUFFIX}")
 
 set(PLUG_INFO_LIBRARY_PATH_BUILD "../../lib/${PLUG_INFO_LIBRARY_FILE_NAME}")
-set(PLUG_INFO_LIBRARY_PATH_INSTALL "../../lib/${PLUG_INFO_LIBRARY_FILE_NAME}")
+set(PLUG_INFO_LIBRARY_PATH_INSTALL "../../${CMAKE_INSTALL_LIBDIR}/${PLUG_INFO_LIBRARY_FILE_NAME}")
 set(PLUG_INFO_LIBRARY_PATH_KIT "../../bin/${PLUG_INFO_LIBRARY_FILE_NAME}")
 
 set(PLUG_INFO_LIBRARY_PATH ${PLUG_INFO_LIBRARY_PATH_BUILD})
@@ -501,16 +501,6 @@ install(
 
 install(
     TARGETS CesiumUsdSchemas
-            RUNTIME_DEPENDENCIES
-            DIRECTORIES
-            ${INSTALL_SEARCH_PATHS}
-            PRE_EXCLUDE_REGEXES
-            ${INSTALL_PRE_EXCLUDE_REGEXES}
-            POST_EXCLUDE_REGEXES
-            ${INSTALL_POST_EXCLUDE_REGEXES}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-            COMPONENT ovstage
-            EXCLUDE_FROM_ALL
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
             COMPONENT ovstage
             EXCLUDE_FROM_ALL
@@ -553,13 +543,7 @@ install(
 
 install(
     TARGETS CesiumOmniverseOvstage
-            RUNTIME_DEPENDENCIES
-            DIRECTORIES
-            ${INSTALL_SEARCH_PATHS}
-            PRE_EXCLUDE_REGEXES
-            ${INSTALL_PRE_EXCLUDE_REGEXES}
-            POST_EXCLUDE_REGEXES
-            ${INSTALL_POST_EXCLUDE_REGEXES}
+    EXPORT CesiumOmniverseOvstageTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
             COMPONENT ovstage
             EXCLUDE_FROM_ALL
@@ -569,6 +553,25 @@ install(
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}
             COMPONENT ovstage
             EXCLUDE_FROM_ALL)
+
+include(CMakePackageConfigHelpers)
+set(CESIUM_OMNI_OVSTAGE_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/CesiumOmniverseOvstage")
+write_basic_package_version_file(
+    "${PROJECT_BINARY_DIR}/CesiumOmniverseOvstageConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMinorVersion)
+install(
+    EXPORT CesiumOmniverseOvstageTargets
+    NAMESPACE CesiumOmniverse::
+    DESTINATION "${CESIUM_OMNI_OVSTAGE_CMAKE_INSTALL_DIR}"
+    COMPONENT ovstage
+    EXCLUDE_FROM_ALL)
+install(
+    FILES "${PROJECT_SOURCE_DIR}/cmake/CesiumOmniverseOvstageConfig.cmake"
+          "${PROJECT_BINARY_DIR}/CesiumOmniverseOvstageConfigVersion.cmake"
+    DESTINATION "${CESIUM_OMNI_OVSTAGE_CMAKE_INSTALL_DIR}"
+    COMPONENT ovstage
+    EXCLUDE_FROM_ALL)
 
 install(
     TARGETS CesiumOmniversePythonBindings

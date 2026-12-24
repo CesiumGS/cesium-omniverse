@@ -3,6 +3,7 @@
 ## Usage
 
 - [Developer Setup](./developer-setup/README.md)
+- [Using the Ovstage SDK in your application](./ovstage.md)
 - [Release Guide](./release-guide/README.md)
 
 ## General Omniverse Tips
